@@ -1,0 +1,626 @@
+{
+ "ok": true,
+ "version": "sample-1",
+ "settings": {
+  "whatsapp_number": "",
+  "instagram_url": "",
+  "facebook_url": "",
+  "tiktok_url": "",
+  "address_ar": "الموصل، العراق",
+  "address_en": "Mosul, Iraq",
+  "hours_ar": "",
+  "hours_en": "",
+  "hero_line1_ar": "ما نبيعلك منتج…",
+  "hero_line2_ar": "نبيعلك تجربة.",
+  "hero_line1_en": "We don't just sell kits…",
+  "hero_line2_en": "we sell the experience.",
+  "hero_sub_ar": "رسم، بازل، تطريز وهواية جديدة لكل مزاج.",
+  "hero_sub_en": "Painting, puzzles, embroidery and a new hobby for every mood.",
+  "promo_on": false,
+  "promo_title_ar": "",
+  "promo_title_en": "",
+  "promo_text_ar": "",
+  "promo_text_en": "",
+  "delivery_note_ar": "الدفع عند الاستلام، ونوصّل لكل المحافظات",
+  "delivery_note_en": "Cash on delivery, to every governorate",
+  "trust_1_title_ar": "الدفع عند الاستلام",
+  "trust_1_title_en": "Cash on delivery",
+  "trust_1_text_ar": "تدفع من يوصلك الطلب",
+  "trust_1_text_en": "Pay when your order arrives",
+  "trust_2_title_ar": "لكل المحافظات",
+  "trust_2_title_en": "Every governorate",
+  "trust_2_text_ar": "نوصّل لكل محافظات العراق",
+  "trust_2_text_en": "We deliver all over Iraq",
+  "trust_3_title_ar": "نجاوبك بالواتساب",
+  "trust_3_title_en": "Real answers on WhatsApp",
+  "trust_3_text_ar": "محتار؟ راسلنا ونساعدك تختار",
+  "trust_3_text_en": "Not sure? Message us and we'll help you pick",
+  "show_sold_out": false
+ },
+ "categories": [
+  {
+   "slug": "paint-by-numbers",
+   "name_ar": "رسم بالأرقام",
+   "name_en": "Paint by Numbers",
+   "blurb_ar": "لوّن حسب الرقم، واطلع بلوحة تعلّقها بإيدك",
+   "blurb_en": "Follow the numbers, hang the painting",
+   "color": "coral",
+   "prefix": "PBN",
+   "sort": 1
+  },
+  {
+   "slug": "diamond-painting",
+   "name_ar": "رسم بالألماس",
+   "name_en": "Diamond Painting",
+   "blurb_ar": "حبّة حبّة، وتطلعلك لوحة تلمع",
+   "blurb_en": "Gem by gem, a picture that sparkles",
+   "color": "mustard",
+   "prefix": "DPT",
+   "sort": 2
+  },
+  {
+   "slug": "diamond-stickers",
+   "name_ar": "ملصقات الألماس",
+   "name_en": "Diamond Stickers",
+   "blurb_ar": "ملصقات صغيرة تلمع، تخلص بقعدة وحدة",
+   "blurb_en": "Little sparkly stickers for one sitting",
+   "color": "teal",
+   "prefix": "DST",
+   "sort": 3
+  },
+  {
+   "slug": "wooden-puzzles",
+   "name_ar": "بازل خشبي",
+   "name_en": "Wooden Puzzles",
+   "blurb_ar": "قطع خشب وكل قطعة الها شكلها",
+   "blurb_en": "Wooden pieces, each with its own shape",
+   "color": "sky",
+   "prefix": "WPZ",
+   "sort": 4
+  },
+  {
+   "slug": "doll-houses",
+   "name_ar": "بيوت الدمى المصغّرة",
+   "name_en": "Miniature Doll Houses",
+   "blurb_ar": "ابني بيت صغير بكل تفاصيله",
+   "blurb_en": "Build a tiny house, down to the details",
+   "color": "pink",
+   "prefix": "DLH",
+   "sort": 5
+  },
+  {
+   "slug": "embroidery",
+   "name_ar": "التطريز",
+   "name_en": "Embroidery Kits",
+   "blurb_ar": "إبرة وخيط وقعدة رايقة",
+   "blurb_en": "A needle, some thread and a quiet hour",
+   "color": "sage",
+   "prefix": "EMB",
+   "sort": 6
+  },
+  {
+   "slug": "sewing-books",
+   "name_ar": "كتب الخياطة",
+   "name_en": "Sewing Books",
+   "blurb_ar": "كتاب تخيّطه بإيدك صفحة صفحة",
+   "blurb_en": "A book you sew, page by page",
+   "color": "lilac",
+   "prefix": "SEW",
+   "sort": 7
+  },
+  {
+   "slug": "coloring-books",
+   "name_ar": "كتب التلوين",
+   "name_en": "Coloring Books",
+   "blurb_ar": "افتح الكتاب ولوّن على كيفك",
+   "blurb_en": "Open it and color your way",
+   "color": "brick",
+   "prefix": "CLR",
+   "sort": 8
+  },
+  {
+   "slug": "pom-pom",
+   "name_ar": "بوم بوم",
+   "name_en": "Pom Pom Kits",
+   "blurb_ar": "كرات صوف ناعمة تصير أشكال حلوة",
+   "blurb_en": "Soft wool balls, turned into sweet shapes",
+   "color": "coral",
+   "prefix": "POM",
+   "sort": 9
+  },
+  {
+   "slug": "heat-beads",
+   "name_ar": "الخرز الحراري",
+   "name_en": "Heat Beads",
+   "blurb_ar": "صفّ الخرز، اكويه، ويثبت الشكل",
+   "blurb_en": "Place the beads, iron them, keep the shape",
+   "color": "mustard",
+   "prefix": "HBD",
+   "sort": 10
+  },
+  {
+   "slug": "water-beads",
+   "name_ar": "الخرز المائي",
+   "name_en": "Water Beads",
+   "blurb_ar": "رشّة ماي والخرز يلزگ ببعضه",
+   "blurb_en": "A splash of water and the beads stick",
+   "color": "teal",
+   "prefix": "WBD",
+   "sort": 11
+  },
+  {
+   "slug": "giiker",
+   "name_ar": "ألعاب Giiker",
+   "name_en": "Giiker Games",
+   "blurb_ar": "ألعاب ذكية تحرّك المخ",
+   "blurb_en": "Smart games that wake up your brain",
+   "color": "sky",
+   "prefix": "GKR",
+   "sort": 12
+  }
+ ],
+ "products": [
+  {
+   "code": "PBN-001",
+   "category": "paint-by-numbers",
+   "name_ar": "غروب على البحر",
+   "name_en": "Sunset by the sea",
+   "price_iqd": 15000,
+   "in_stock": true,
+   "options": [
+    {
+     "label": "30×40",
+     "price": 15000
+    },
+    {
+     "label": "40×50",
+     "price": 20000
+    }
+   ],
+   "badge": "new",
+   "featured": true,
+   "difficulty": "medium",
+   "tags": [
+    "طبيعة",
+    "بحر"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-01T10:00:00+03:00"
+  },
+  {
+   "code": "PBN-002",
+   "category": "paint-by-numbers",
+   "name_ar": "قطة بين الورد",
+   "name_en": "Cat among the roses",
+   "price_iqd": 15000,
+   "in_stock": true,
+   "size": "30×40",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "حيوانات"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-08T10:00:00+03:00"
+  },
+  {
+   "code": "DPT-001",
+   "category": "diamond-painting",
+   "name_ar": "قمر وجبال",
+   "name_en": "Moon over mountains",
+   "price_iqd": 18000,
+   "in_stock": true,
+   "size": "30×40",
+   "badge": "best",
+   "featured": true,
+   "difficulty": "medium",
+   "tags": [
+    "طبيعة"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-15T10:00:00+03:00"
+  },
+  {
+   "code": "DPT-002",
+   "category": "diamond-painting",
+   "name_ar": "فراشة ملوّنة",
+   "name_en": "Colorful butterfly",
+   "price_iqd": 12000,
+   "in_stock": true,
+   "size": "20×30",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "حيوانات"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-02T10:00:00+03:00"
+  },
+  {
+   "code": "DST-001",
+   "category": "diamond-stickers",
+   "name_ar": "مجموعة الديناصورات",
+   "name_en": "Dinosaur set",
+   "price_iqd": 6000,
+   "in_stock": true,
+   "badge": "new",
+   "pieces": "12",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "حيوانات"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-09T10:00:00+03:00"
+  },
+  {
+   "code": "DST-002",
+   "category": "diamond-stickers",
+   "name_ar": "مجموعة الحلويات",
+   "name_en": "Sweet treats set",
+   "price_iqd": 6000,
+   "in_stock": true,
+   "pieces": "12",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-16T10:00:00+03:00"
+  },
+  {
+   "code": "WPZ-001",
+   "category": "wooden-puzzles",
+   "name_ar": "خريطة العالم",
+   "name_en": "World map",
+   "price_iqd": 15000,
+   "in_stock": true,
+   "badge": "best",
+   "featured": true,
+   "pieces": "200",
+   "difficulty": "hard",
+   "tags": [
+    "خرائط"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-03T10:00:00+03:00"
+  },
+  {
+   "code": "WPZ-002",
+   "category": "wooden-puzzles",
+   "name_ar": "سلحفاة",
+   "name_en": "Turtle",
+   "price_iqd": 12000,
+   "in_stock": true,
+   "old_price_iqd": 15000,
+   "badge": "offer",
+   "pieces": "100",
+   "difficulty": "medium",
+   "tags": [
+    "حيوانات"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-10T10:00:00+03:00"
+  },
+  {
+   "code": "DLH-001",
+   "category": "doll-houses",
+   "name_ar": "مقهى الزاوية",
+   "name_en": "The corner café",
+   "price_iqd": 35000,
+   "in_stock": true,
+   "badge": "new",
+   "featured": true,
+   "difficulty": "hard",
+   "tags": [
+    "ديكور"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-17T10:00:00+03:00"
+  },
+  {
+   "code": "DLH-002",
+   "category": "doll-houses",
+   "name_ar": "غرفة القراءة",
+   "name_en": "The reading room",
+   "price_iqd": 32000,
+   "in_stock": true,
+   "difficulty": "hard",
+   "tags": [
+    "ديكور"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-04T10:00:00+03:00"
+  },
+  {
+   "code": "EMB-001",
+   "category": "embroidery",
+   "name_ar": "باقة لافندر",
+   "name_en": "Lavender bunch",
+   "price_iqd": 10000,
+   "in_stock": true,
+   "size": "20×20",
+   "difficulty": "easy",
+   "tags": [
+    "ورد"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-11T10:00:00+03:00"
+  },
+  {
+   "code": "EMB-002",
+   "category": "embroidery",
+   "name_ar": "ورد بري",
+   "name_en": "Wildflowers",
+   "price_iqd": 10000,
+   "in_stock": false,
+   "size": "20×20",
+   "difficulty": "medium",
+   "tags": [
+    "ورد"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-18T10:00:00+03:00"
+  },
+  {
+   "code": "SEW-001",
+   "category": "sewing-books",
+   "name_ar": "كتابي الأول",
+   "name_en": "My first book",
+   "price_iqd": 14000,
+   "in_stock": true,
+   "badge": "new",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-05T10:00:00+03:00"
+  },
+  {
+   "code": "SEW-002",
+   "category": "sewing-books",
+   "name_ar": "يوم بالمزرعة",
+   "name_en": "A day on the farm",
+   "price_iqd": 14000,
+   "in_stock": true,
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "حيوانات"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-12T10:00:00+03:00"
+  },
+  {
+   "code": "CLR-001",
+   "category": "coloring-books",
+   "name_ar": "حدائق هادئة",
+   "name_en": "Quiet gardens",
+   "price_iqd": 5000,
+   "in_stock": true,
+   "pieces": "24",
+   "difficulty": "easy",
+   "tags": [
+    "طبيعة",
+    "ورد"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-19T10:00:00+03:00"
+  },
+  {
+   "code": "CLR-002",
+   "category": "coloring-books",
+   "name_ar": "عالم البحر",
+   "name_en": "Under the sea",
+   "price_iqd": 5000,
+   "in_stock": true,
+   "pieces": "24",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "بحر"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-06T10:00:00+03:00"
+  },
+  {
+   "code": "POM-001",
+   "category": "pom-pom",
+   "name_ar": "أرنوب",
+   "name_en": "Little bunny",
+   "price_iqd": 9000,
+   "in_stock": true,
+   "featured": true,
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "حيوانات"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-13T10:00:00+03:00"
+  },
+  {
+   "code": "POM-002",
+   "category": "pom-pom",
+   "name_ar": "علّاقة قوس قزح",
+   "name_en": "Rainbow hanger",
+   "price_iqd": 9000,
+   "in_stock": true,
+   "difficulty": "medium",
+   "tags": [
+    "ديكور"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-20T10:00:00+03:00"
+  },
+  {
+   "code": "HBD-001",
+   "category": "heat-beads",
+   "name_ar": "علبة الألوان الكبيرة",
+   "name_en": "Big color box",
+   "price_iqd": 16000,
+   "in_stock": true,
+   "old_price_iqd": 20000,
+   "badge": "offer",
+   "pieces": "2400",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-07T10:00:00+03:00"
+  },
+  {
+   "code": "HBD-002",
+   "category": "heat-beads",
+   "name_ar": "أشكال الفضاء",
+   "name_en": "Space shapes",
+   "price_iqd": 11000,
+   "in_stock": true,
+   "pieces": "1000",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "فضاء"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-14T10:00:00+03:00"
+  },
+  {
+   "code": "WBD-001",
+   "category": "water-beads",
+   "name_ar": "حيوانات الغابة",
+   "name_en": "Forest animals",
+   "price_iqd": 12000,
+   "in_stock": true,
+   "pieces": "1500",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "حيوانات"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-01T10:00:00+03:00"
+  },
+  {
+   "code": "WBD-002",
+   "category": "water-beads",
+   "name_ar": "حوريات البحر",
+   "name_en": "Mermaids",
+   "price_iqd": 12000,
+   "in_stock": true,
+   "badge": "new",
+   "pieces": "1500",
+   "difficulty": "easy",
+   "tags": [
+    "أطفال",
+    "بحر"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-08T10:00:00+03:00"
+  },
+  {
+   "code": "GKR-001",
+   "category": "giiker",
+   "name_ar": "مكعّب ذكي",
+   "name_en": "Smart cube",
+   "price_iqd": 45000,
+   "in_stock": true,
+   "badge": "best",
+   "featured": true,
+   "difficulty": "hard",
+   "tags": [
+    "ألغاز"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-15T10:00:00+03:00"
+  },
+  {
+   "code": "GKR-002",
+   "category": "giiker",
+   "name_ar": "لعبة الألغاز المنزلقة",
+   "name_en": "Sliding puzzle game",
+   "price_iqd": 38000,
+   "in_stock": true,
+   "difficulty": "medium",
+   "tags": [
+    "ألغاز"
+   ],
+   "short_ar": "منتج تجريبي حتى تشوف شكل الموقع",
+   "short_en": "A sample product, just to preview the site",
+   "desc_ar": "هذا وصف تجريبي. الوصف الحقيقي ينكتب من صفحة الإدارة.",
+   "desc_en": "This is sample text. The real description comes from the admin page.",
+   "created_at": "2026-12-02T10:00:00+03:00"
+  }
+ ]
+}
