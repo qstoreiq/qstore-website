@@ -1,52 +1,104 @@
 # QStore Website
 
-Arabic-first storefront for QStore (DIY craft kits, Mosul). Plain HTML + CSS + JS modules, Google Apps Script + Google Sheet backend, GitHub Pages.
+Arabic-first online store for QStore (DIY craft kits, Mosul). Plain HTML + CSS + JS modules on a Cloudflare Worker called `qstore`. Google Apps Script + Google Sheet is the backend.
 The owner is not a developer: explain anything they must do in plain, numbered steps.
 
 This is a separate project from "QStore Stock" (the inventory app described in a CLAUDE.md higher up). That file's rules, including "no RTL", do not apply here.
 
 ## Hard rules
-1. No frameworks, build step, TypeScript or npm packages in the site.
+1. No frameworks, build step, TypeScript or npm packages in the site. `wrangler` is the only developer tool and lives outside this repo.
 2. Backend is one file, `apps-script/Code.gs`, bound to the Sheet "QStore Website". Never touch the sheets "Q store product" or "QStore Stock".
 3. Reads = GET. Writes = POST, `Content-Type: text/plain;charset=utf-8`, JSON string body, no custom headers (avoids CORS preflight).
-4. `index.html` stays at the root. Keep `.nojekyll`. Use relative URLs (the site may live in a subfolder).
+4. Site files live in `public/` and use root URLs such as `/assets/js/ui.js`. Everything outside `public/` is never served.
 5. Arabic + RTL by default. CSS logical properties only, never left/right for layout. Directional icons get class `flip`.
 6. Design at 375px first. Inputs ≥ 16px, tap targets ≥ 44px, `100dvh`, safe-area insets.
-7. No secrets in the repo. Admin password and token secret live in Apps Script Script Properties.
-8. Never hard-delete products: "delete" = `status: archived`.
+7. No secrets in the repo (it is public): no phone numbers, customer data, passwords or keys. Admin password, token secret and `ORDER_KEY` live in Apps Script Script Properties; the Worker's copy of `ORDER_KEY` is a wrangler secret.
+8. Never hard-delete products: "delete" = `status: archived`. Never delete or rename a tab, column, product, code or photo. Only add.
 9. Never copy assets, text or code from the reference site (sulayman-roastery.com).
-10. Never invent business facts (reviews, numbers, claims). They come from the Settings tab.
-11. Build only what the brief lists. Extra ideas go under "Suggestions" in the report.
-12. Ask before: installing anything, deleting files, `git push`, creating a repo, renaming/removing Sheet columns.
+10. Never invent business facts (reviews, numbers, prices, delivery times, claims). They come from the Settings tab. An empty setting hides its feature.
+11. Extra ideas go under "Suggestions" in the report, three at most.
+12. Ask before: installing anything, deleting files, `git push`, changing the live site, creating a repo. Only the owner buys the domain.
 13. Find Sheet columns by header name, never by index.
-14. WhatsApp orders are always in Arabic, no emojis or arrows.
+14. WhatsApp orders are always in Arabic, no emojis or arrows. `send()` in `cart.js` stays synchronous (iPhone blocks WhatsApp otherwise).
+15. All money comes from `quote()` in `pricing.js`: product page, cart, saved order and WhatsApp text.
+16. The same Cloudflare account holds other projects. Never read, change, deploy to or name them. Never give anyone a `workers.dev` address.
+17. The Sheet holds customers' names and phones: never share it by link. The public catalog never contains anything from `Orders` or `Searches`.
 
 ## File map
-- `index.html` / `category.html` / `product.html`: thin shells; content comes from `home.js` / `category.js` / `product.js` via `startPage()`. `category.html` without `?c` lists all products
-- `admin.html` + `admin.js`: owner's page. `api()` re-asks for the password when the session ends, then repeats the request. Views are hidden, not destroyed, so typed text survives
-- `404.html` + `notfound.js`: sets `<base>` because GitHub Pages serves it at any path
+- `public/index.html`: home. The hero, its artwork and the four trust points are in the HTML in both languages (`.ar` / `.en` spans); `home.js` fills the rest
+- `public/category.html` (`/c/<slug>`), `all.html` (`/all`), `product.html` (`/p/<CODE>`), `gifts.html`, `about.html`, `delivery.html`, `faq.html`, `privacy.html`, `404.html`: thin shells
+- `public/admin.html` + `admin.js`: owner's page. `api()` re-asks for the password when the session ends, then repeats the request. Views are hidden, not destroyed, so typed text survives
+- `public/styleguide.html`: every component, AR + EN (noindex)
+- `public/assets/css/styles.css`: tokens, then components (numbered sections)
+- `public/assets/js/`
+  - `config.js`: Apps Script URL, site address, fallback contact
+  - `i18n.js`: all UI strings, `t()`, `pick()`, `formatPrice()`, language switch (event `qs:lang`)
+  - `data.js`: catalog loading, image addresses (only place), `withCategory()` (a product inherits from its category), search + Arabic normalization, favorites, price bands, line drawings
+  - `pricing.js`: `quote()` and the formats of delivery prices, days and offers
+  - `content.js`: sentences built from Settings (delivery, days, opening the parcel, FAQ)
+  - `ui.js`: header, footer, menu, cards, drawer, toast, `startPage()`, favorites, search overlay
+  - `cart.js`: cart, 2-step drawer, order message, saving the order
+  - `track.js`: where a visitor came from (7 days) and the Meta Pixel
+  - `home.js`, `category.js`, `product.js`, `quiz.js`, `gifts.js`, `page.js`, `notfound.js`: one per page
+- `worker/index.js`: catalog copy, link previews (`/p/`, `/c/`), photos (`/img/`), orders, missed searches, sitemap, redirects of old addresses
+- `wrangler.jsonc`: Worker settings
 - `apps-script/Code.gs`: the whole backend
-- `SETUP.md`: owner's guide: Google, GitHub, test list
-- `styleguide.html`: every component, AR + EN (noindex)
-- `assets/css/styles.css`: tokens, then components (numbered sections)
-- `assets/js/config.js`: Apps Script URL + fallback contact (the only file the owner edits)
-- `assets/js/i18n.js`: all UI strings, `t()`, `pick()`, `formatPrice()`, language switch (event `qs:lang`)
-- `assets/js/data.js`: catalog loading, image URLs (only place), `esc()`, placeholder tiles, search + Arabic normalization
-- `assets/js/ui.js`: header, footer, menu, cards, waves, drawer, toast, `startPage()`, search overlay. Header fires `qs:search` / `qs:cart`
-- `assets/js/cart.js`: cart state, 2-step drawer, WhatsApp order message. `send()` must stay synchronous (iPhone blocks WhatsApp otherwise)
-- `data/sample-catalog.json`: sample data, used only when `APPS_SCRIPT_URL` is empty
-- `assets/img/`: `logo.png`, `qman.png` (placeholder drawing until the owner replaces it), `share.jpg` (link preview, 1200×630)
+- `SETUP.md`: owner's guide
+- `notes/` and the prompt file: private, ignored by git. Tests live in `notes/test/`
 
 ## Conventions
 - Sheet text goes through `esc()` before entering HTML. Sizes go through `sizeText()` so 30×40 isn't reversed in Arabic.
-- Category colors: `tileStyle(color)` sets `--tile` and a readable `--on-tile`.
+- Category colors: `tileStyle(color)` sets `--tile`. Text on every tile is `--ink`.
+- Photos hang in a `.frame` and are never cut, except when their shape is within 10% of the frame.
+- Sheet formats: lists use `|` (`contents`, `steps`, `faq` as `سؤال؟ جواب | سؤال؟ جواب`), codes and slugs use `,`, prices per place use `نينوى=3000; *=5000`.
+
+## Brand: playful, never goofy (the owner's words)
+
+QStore's promise is a quiet hour away from the phone and the pride of making something yourself. The tone in our staff handbook is friendly, calm and clear. The logo is an artist's brush stroke. So the site is **warm, calm and lightly funny**. It is not a children's cartoon, and not a copy of a coffee shop. Our Instagram already looks right: finished pieces in real homes, hands at work, wood, plants, purple. The site must feel like the same shop.
+
+**One rule decides everything: play with the hobby, be plain about money.**
+
+| Playful is welcome | Plain words only |
+|---|---|
+| headlines, category lines, quiz, empty cart, lost page, order sent | price, delivery, returns, forms, errors, safety, the WhatsApp order |
+
+**Voice**
+- Iraqi dialect that works in Mosul, Baghdad and Basra: شنو، شلون، هسه، ماكو، براحتك. No Egyptian or Gulf words, no stiff formal Arabic.
+- Talk to an adult. Prefer lines that read the same for a man or a woman: إلك، إيدك، براحتك.
+- At most one light line per screen. Short sentences.
+- Never: "الأفضل", "لفترة محدودة" without a real end date, fake urgency, rows of exclamation marks, jokes near money or complaints.
+- No emojis on the site, except 💞 in the thank-you line after an order. That is how we sign our real messages.
+- An error says what happened and what to do next.
+
+**Qman**
+- He is a craft hero: purple suit, pink cape, **paintbrush in hand**. He helps, he doesn't sell.
+- He appears in the quiz, the empty cart, the lost page and the order-sent screen, 140 px at most, with one short line.
+- He never appears in the hero, on product pages, or near prices, delivery, returns, errors or safety notes.
+- The floating help button shows a chat icon, not Qman, because a real person answers.
+- If I give you a new Qman picture, use it. If not, redraw the current flat character as four small SVGs: `qman-guide` (points), `qman-empty` (holds an empty basket), `qman-lost` (looks through a magnifier), `qman-done` (holds a parcel).
+
+**Colours: the logo leads.** The product photo must be the loudest thing on the screen.
+
+```css
+--bg:#FFFBF5; --bg-2:#FFFFFF; --bg-3:#F4EDFA; --line:#E9E1EE;
+--ink:#2A2438; --ink-2:#433C54; --muted:#645C72;
+--brand:#564B8F; --brand-d:#433A70; --brand-soft:#F4EDFA;
+--purple:#9F569F; --pink:#FD84AD; --navy:#303B51;
+--badge:#FD84AD; --on-badge:#2A2438;
+/* category names stay as they are in the Sheet, only softer. Text on all of them: --ink */
+--t-coral:#F6D5C1; --t-mustard:#FBE6C0; --t-teal:#CFE6E3; --t-sky:#DDE3EE;
+--t-pink:#F9C9D9;  --t-sage:#DCE8D6;    --t-lilac:#D9D3F0; --t-brick:#EBC9BE;
+```
+
+- White text only on `--brand`, `--brand-d`, `--ink` and `--navy`. Pink always carries `--ink` text.
+- **Fonts:** Marhey for the hero, section titles and Qman's lines. Readex Pro for everything else, including product names, prices, buttons and forms. Host both yourself (woff2, Arabic and Latin, `font-display: swap`).
+- **Shapes:** keep the pill buttons and the arch top on category tiles. Keep one wave, above the footer. Remove the thick black wave between sections, the full-colour cards and the full-colour category band.
+
+Note: the owner later chose a flying Qman (`qman.webp`); use that one everywhere Qman is allowed.
 
 ## Run
-`python3 -m http.server 8080` from this folder, then http://localhost:8080/styleguide.html
+1. `wrangler dev` from this folder (or `python3 -m http.server -d public 8080` for the pages alone, without clean addresses).
+2. The site answers on http://localhost:8787. It reads the real catalog. Never log in to the admin locally unless `APPS_SCRIPT_URL` points at a test backend: it writes to the real Sheet.
 
 ## Status
-The site is being upgraded from a catalog to a store, in phases 0 to 6. The brief, the owner's answers and the plan are on the owner's Mac only (`QStore_Upgrade_Prompt.md`, `notes/answers.md`, `notes/plan.md`; ignored by git). Read them first.
-- Work happens in this clone, on the branch `upgrade`. `main` keeps serving https://qstoreiq.github.io/qstore-website/ until Phase 6.
-- **Phase 0 (look first): done on 23 December 2026.** Nothing on the live site, the Sheet or GitHub was changed. "Before" screenshots are in `notes/before/`.
-- **Next: Phase 1, after the owner says go.** Start by bringing in the newer files from the older folder next to this one (`../qstore-website`): the three page heads and `assets/img/qman.png`.
-- Waiting on the owner: the WhatsApp number in the live admin's Settings, products, a yes to installing `wrangler`.
+See the end of `SETUP.md`.

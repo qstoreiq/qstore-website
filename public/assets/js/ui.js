@@ -1,15 +1,15 @@
-// Shared pieces: header, footer, menu, cards, waves, drawer, toast.
+// Shared pieces: header, footer, menu, cards, drawer, toast, favorites, search.
 import { t, pick, getLang, setLang, formatPrice, applyStatic } from './i18n.js';
 import { FALLBACK_SETTINGS } from './config.js';
-import { isPreview, loadCatalog, searchProducts, esc, imgAttrs, placeholder } from './data.js';
+import { isPreview, loadCatalog, searchProducts, esc, imgAttrs, drawing, prices, favs, toggleFav, visitorId } from './data.js';
+import { inOffer, offerEnded } from './pricing.js';
 
-export const LOGO = '/assets/img/logo.png';
-export const QMAN = '/assets/img/qman.png';
+export const LOGO = '/assets/img/logo.webp';
+export const QMAN = '/assets/img/qman.webp';
 
 const TILES = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'];
-const tileName = c => (TILES.includes(c) ? c : 'lilac');
-/** Inline style giving a component its category color + readable text color. */
-export const tileStyle = c => `--tile:var(--t-${tileName(c)});--on-tile:var(--on-${tileName(c)})`;
+/** Inline style giving a component its soft category color. */
+export const tileStyle = c => `--tile:var(--t-${TILES.includes(c) ? c : 'lilac'})`;
 
 /* ---------- Icons (24×24, stroked) ---------- */
 const PATHS = {
@@ -20,9 +20,16 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
+  heart: 'M12 20C5 15 3 11.500 3 8.500A4.500 4.500 0 0112 7a4.500 4.500 0 019 1.500c0 3-2 6.500-9 11.500z',
+  chat: 'M4 5h16v11H11l-5 4v-4H4zM8.500 10.500h.01M12 10.500h.01M15.500 10.500h.01',
+  sliders: 'M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   layers: 'M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5',
+  orders: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  chart: 'M4 20V10M10 20V4M16 20v-8M21 20H3',
+  dots: 'M5 12h.01M12 12h.01M19 12h.01',
   gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900L7 7M17 17l2.100 2.100M4.900 19.100L7 17M17 7l2.100-2.100',
+  crop: 'M7 2v15h15M2 7h15v15',
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
@@ -30,14 +37,15 @@ const PATHS = {
 };
 export const icon = (name, cls = '') =>
   `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
-const arrow = icon('arrow', 'flip');
 
 /* ---------- Small helpers ---------- */
 
 /** Keeps sizes like 30×40 in the right order inside Arabic text. */
 export const sizeText = s => esc(s).replace(/\d+(?:\s*[×xX*]\s*\d+)+(?: \+\d+)?/g, '<bdi dir="ltr">$&</bdi>');
+/** Escaped text whose phone numbers can be tapped. */
+export const phoneText = s => esc(s).replace(/0\d{10}/g, '<a href="tel:$&"><bdi dir="ltr">$&</bdi></a>');
 
-/** WhatsApp link, or '' when no number is set (preview opens WhatsApp without a number). */
+/** WhatsApp link, or '' when no number is set (sample data opens WhatsApp without a number). */
 export function waUrl(text, settings = catalog?.settings || FALLBACK_SETTINGS) {
   const number = String(settings?.whatsapp_number || '').replace(/\D/g, '');
   if (!number && !isPreview) return '';
@@ -54,50 +62,47 @@ export async function copyText(text, done = t('copied')) {
 export const HELP_MESSAGE = 'هلا، محتار شنو أختار. ممكن تساعدوني؟';
 
 /** Pill button. Pass href for a link; otherwise it is a <button>. attrs is raw HTML. */
-export function pill(label, { href = '', kind = 'primary', attrs = '' } = {}) {
-  const inner = `<span>${esc(label)}</span><span class="pill-chip">${arrow}</span>`;
-  return href
-    ? `<a class="pill pill-${kind}" href="${esc(href)}" ${attrs}>${inner}</a>`
-    : `<button type="button" class="pill pill-${kind}" ${attrs}>${inner}</button>`;
-}
+export const pill = (label, { href = '', kind = 'primary', cls = '', attrs = '' } = {}) => (href
+  ? `<a class="pill pill-${kind} ${cls}" href="${esc(href)}" ${attrs}>${esc(label)}</a>`
+  : `<button type="button" class="pill pill-${kind} ${cls}" ${attrs}>${esc(label)}</button>`);
+const NEW_TAB = 'target="_blank" rel="noopener"';
+export const outLink = (label, href) => (/^https:\/\//.test(href || '') ? `<a class="text-link" href="${esc(href)}" ${NEW_TAB}>${esc(label)}</a>` : '');
 
-/* ---------- Waves ---------- */
-let waveId = 0;
-const waveSvg = (cls, h, path) => {
-  const id = `wave${++waveId}`;
-  return `<svg class="${cls}" width="100%" height="${h}" aria-hidden="true"><defs><pattern id="${id}" width="56" height="${h + 8}" patternUnits="userSpaceOnUse">${path}</pattern></defs><rect width="100%" height="${h}" fill="url(#${id})"/></svg>`;
-};
-/** Thick wavy line between sections. */
-export const wave = () => waveSvg('wave', 24,
-  '<path d="M-28 12Q-14 24 0 12T28 12T56 12T84 12" fill="none" stroke="currentColor" stroke-width="8"/>');
-/** Wavy edge that closes a colored band. Takes its color from CSS `color`. */
-export const waveEdge = (cls = '') => waveSvg(`wave-edge ${cls}`, 24,
-  '<path d="M0 0H56V10Q42 -2 28 10T0 10Z" transform="translate(0 2)" fill="currentColor"/><path d="M0 0H56V4H0Z" fill="currentColor"/>');
+/** The offer card's title while an offer is on, or ''. It disappears by itself after offer_ends. */
+export const offerTitle = s => (s.promo_on === true && !offerEnded(s) ? pick(s, 'promo_title') : '');
 
-/* ---------- Cards ---------- */
-const CARD_SIZES = '(min-width:1024px) 290px, (min-width:700px) 31vw, 46vw';
+/* ---------- Photos and cards ---------- */
+const CARD_SIZES = '(min-width:1024px) 270px, (min-width:700px) 31vw, 46vw';
 
-export function coverImg(product, category, sizes = CARD_SIZES) {
-  const photo = product.photos?.[0];
-  const attrs = photo
-    ? imgAttrs(photo, [400, 600, 800], sizes)
-    : `src="${placeholder({ slug: product.category, color: tileName(category?.color), label: pick(product, 'name') })}"`;
-  return `<img ${attrs} alt="" width="400" height="500" loading="lazy" decoding="async">`;
-}
+/** A photo hanging on a soft wall, never cut. Without a photo: the category's drawing. */
+export const frame = (photo, slug, { sizes = CARD_SIZES, widths = [400, 600, 800], alt = '', first = false } = {}) =>
+  `<span class="frame">${photo ? `<img ${imgAttrs(photo, widths, sizes)} alt="${esc(alt)}" ${first ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async">` : drawing(slug)}</span>`;
 
-export function priceHtml(product) {
-  const prices = (product.options || []).map(o => o.price);
-  const low = prices.length ? Math.min(...prices) : product.price_iqd;
-  const varies = prices.length > 1 && Math.max(...prices) !== low;
-  const old = !varies && product.old_price_iqd > low
-    ? `<s><span class="sr-only">${t('price_before')} </span>${formatPrice(product.old_price_iqd)}</s>` : '';
+// A photo with almost the same shape as its frame (within 10%) fills it.
+document.addEventListener('load', e => {
+  const box = e.target.parentElement;
+  if (!box?.classList.contains('frame')) return;
+  const shape = e.target.naturalWidth / e.target.naturalHeight / (box.clientWidth / box.clientHeight);
+  box.classList.toggle('is-full', shape > .9 && shape < 1.1);
+}, true);
+
+export function priceHtml(p) {
+  const all = prices(p), low = Math.min(...all), varies = Math.max(...all) !== low;
+  const old = !varies && p.old_price_iqd > low ? `<s><span class="sr-only">${t('price_before')} </span>${formatPrice(p.old_price_iqd)}</s>` : '';
   return `<p class="price">${old}<strong>${varies ? `<small>${t('from')}</small>` : ''}${formatPrice(low)}</strong></p>`;
 }
 
 export const productUrl = p => `/p/${encodeURIComponent(p.code)}`;
 export const categoryUrl = c => `/c/${encodeURIComponent(c.slug)}`;
 
-export function productCard(p, category) {
+export const heart = p => `<button type="button" class="heart" data-fav="${esc(p.code)}" aria-pressed="${favs().includes(p.code)}" aria-label="${esc(t('fav_add', { name: pick(p, 'name') }))}">${icon('heart')}</button>`;
+
+export function offerTag(p) {
+  const s = catalog?.settings || {}, title = offerTitle(s);
+  return title && inOffer(p.category, s) ? `<span class="offer-tag">${esc(title)}</span>` : '';
+}
+
+export function productCard(p, category, why = '') {
   const name = pick(p, 'name');
   // Two sizes or more: "30×40 +1" keeps the line short on phones.
   const more = (p.options?.length || 0) - 1;
@@ -105,33 +110,36 @@ export function productCard(p, category) {
   const badge = ['new', 'best', 'offer'].includes(p.badge) ? `<span class="badge">${t(`badge_${p.badge}`)}</span>` : '';
   const soldOut = p.in_stock === false;
   const add = soldOut ? ''
-    : p.options?.length
+    : p.options?.length > 1
       ? `<a class="add" href="${productUrl(p)}" aria-label="${esc(t('choose_size_named', { name }))}">${icon('plus')}</a>`
       : `<button type="button" class="add" data-add="${esc(p.code)}" aria-label="${esc(t('add_named', { name }))}">${icon('plus')}</button>`;
   return `<article class="card${soldOut ? ' is-sold' : ''}" style="${tileStyle(category?.color)}">
-    <div class="card-photo">${coverImg(p, category)}${soldOut ? `<span class="badge badge-sold">${t('sold_out')}</span>` : badge}</div>
+    ${soldOut ? `<span class="badge badge-sold">${t('sold_out')}</span>` : badge}${heart(p)}${frame(p.photos?.[0], p.category)}
     <div class="card-body">
       <p class="card-meta"><bdi>${esc(p.code)}</bdi>${size ? ` · ${sizeText(size)}` : ''}</p>
-      <h3 class="card-name"><a href="${productUrl(p)}">${esc(name)}</a></h3>
+      <h3 class="card-name"><a href="${productUrl(p)}">${esc(name)}</a></h3>${offerTag(p)}${why ? `<p class="why">${esc(why)}</p>` : ''}
       <div class="card-row">${priceHtml(p)}${add}</div>
     </div>
   </article>`;
 }
 
-export const skeletonCards = n => Array.from({ length: n }, () =>
-  '<div class="card skeleton" aria-hidden="true"><div class="card-photo"></div><div class="card-body"><i></i><i></i><i></i></div></div>').join('');
+export const skeletonCards = n => `<div class="grid">${Array.from({ length: n }, () =>
+  '<div class="card skeleton" aria-hidden="true"><div class="frame"></div><div class="card-body"><i></i><i></i><i></i></div></div>').join('')}</div>`;
 
-export function categoryCard(c, index) {
-  const attrs = c.photo
-    ? imgAttrs(c.photo, [400, 600, 800], '(min-width:1024px) 290px, 72vw')
-    : `src="${placeholder({ slug: c.slug, color: tileName(c.color) })}"`;
-  return `<a class="arch" style="${tileStyle(c.color)}" href="${categoryUrl(c)}">
-    <span class="arch-photo"><img ${attrs} alt="" width="400" height="500" loading="lazy" decoding="async"></span>
-    <span class="arch-num">${String(index + 1).padStart(2, '0')}</span>
-    <span class="arch-title">${esc(pick(c, 'name'))}</span>
-    <span class="arch-blurb">${esc(pick(c, 'blurb'))}</span>
-  </a>`;
+export const categoryTile = c => `<a class="cat" style="${tileStyle(c.color)}" href="${categoryUrl(c)}"><span class="cat-tile">${c.photo
+  ? `<img ${imgAttrs(c.photo, [200, 400], '(min-width:700px) 180px, 31vw')} alt="" loading="lazy" decoding="async">` : drawing(c.slug)}</span>${esc(pick(c, 'name'))}</a>`;
+
+/** A customer's own photo. Shown only with their permission. */
+export function reviewCard(r) {
+  const product = catalog?.all.find(p => p.code === r.code), text = getLang() === 'en' && r.text_en ? r.text_en : r.text_ar;
+  const picture = r.photo ? `<img ${imgAttrs(r.photo, [400, 800], '62vw')} alt="" loading="lazy" decoding="async">` : '';
+  return `<figure class="home-photo">${product && picture ? `<a href="${productUrl(product)}" aria-label="${esc(pick(product, 'name'))}">${picture}</a>` : picture}
+    <figcaption>${text ? esc(text) : ''}<small>${[r.name, r.gov].filter(Boolean).map(esc).join('، ')}</small></figcaption></figure>`;
 }
+
+/** The three steps of a category, numbered. */
+export const stepList = steps => `<ol class="steps3">${steps.map((s, i) => `<li data-n="${i + 1}"><span>${esc(s)}</span></li>`).join('')}</ol>`;
+export const questions = list => list.map(([q, a]) => `<details class="more-fields"><summary>${esc(q)}</summary><p class="note">${phoneText(a)}</p></details>`).join('');
 
 /* ---------- Toast ---------- */
 let toastTimer;
@@ -142,15 +150,15 @@ export function toast(message, iconName = 'check') {
   el.setAttribute('role', 'status');
   el.innerHTML = `${icon(iconName)}<span>${esc(message)}</span>`;
   // An open drawer covers the page, so the toast must live inside it.
-  (document.querySelector('dialog[open]') || document.body).append(el);
+  ([...document.querySelectorAll('dialog[open]')].pop() || document.body).append(el);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.remove(), 2600);
 }
 
-/* ---------- Drawer (cart + menu) ---------- */
+/* ---------- Drawer ---------- */
 
 /** Opens a side drawer and returns its <dialog>. Replace .drawer-body / .drawer-foot to update it. */
-export function openDrawer({ title, body, foot = '', cls = '' }) {
+export function openDrawer({ title, body = '', foot = '', cls = '' }) {
   const d = document.createElement('dialog');
   d.className = `drawer ${cls}`;
   d.setAttribute('aria-label', title);
@@ -178,29 +186,27 @@ export function closeDrawer(d) {
 let catalog = null;
 let cartCount = 0;
 
+const PAGES = [['/gifts', 'gifts_title'], ['/about', 'about_us'], ['/delivery', 'p_delivery'], ['/faq', 'faq_title'], ['/privacy', 'privacy_link']];
+const pageLinks = () => PAGES.map(([href, key]) => `<li><a href="${href}">${t(key)}</a></li>`).join('');
 const socials = s => ['instagram', 'facebook', 'tiktok'].filter(k => /^https?:\/\//.test(s[`${k}_url`] || ''))
-  .map(k => `<li><a href="${esc(s[`${k}_url`])}" target="_blank" rel="noopener">${t(k)}</a></li>`).join('');
-
+  .map(k => `<li><a href="${esc(s[`${k}_url`])}" ${NEW_TAB}>${t(k)}</a></li>`).join('');
 const categoryLinks = () => (catalog?.categories || [])
   .map(c => `<li><a href="${categoryUrl(c)}"><i style="${tileStyle(c.color)}"></i>${esc(pick(c, 'name'))}</a></li>`).join('');
 
 function contactBlock() {
-  const s = catalog?.settings || {};
-  const wa = waUrl(HELP_MESSAGE);
-  const social = socials(s), address = pick(s, 'address'), hours = pick(s, 'hours');
-  return `${wa || social ? `<div><h3>${t('contact_us')}</h3><ul>${wa ? `<li><a href="${esc(wa)}" target="_blank" rel="noopener">${t('whatsapp')}</a></li>` : ''}${social}</ul></div>` : ''}
-    ${address ? `<div><h3>${t('address')}</h3><p>${esc(address)}</p></div>` : ''}
-    ${hours ? `<div><h3>${t('hours')}</h3><p>${esc(hours)}</p></div>` : ''}`;
+  const s = catalog?.settings || {}, wa = waUrl(HELP_MESSAGE), phone = shopPhone(s), social = socials(s), address = pick(s, 'address'), hours = pick(s, 'hours');
+  return `${wa || social || phone ? `<div><h3>${t('contact_us')}</h3><ul>${wa ? `<li><a href="${esc(wa)}" ${NEW_TAB}>${t('whatsapp')}</a></li>` : ''}${phone ? `<li><a href="tel:${esc(phone)}">${t('call_us')}&nbsp;<bdi dir="ltr">${esc(phone)}</bdi></a></li>` : ''}${social}</ul></div>` : ''}
+    ${address || hours || s.licence_no ? `<div>${address ? `<h3>${t('address')}</h3><p>${esc(address)}</p>` : ''}${hours ? `<h3>${t('hours')}</h3><p>${esc(hours)}</p>` : ''}${s.licence_no ? `<h3>${t('licence')}</h3><p>${esc(s.licence_no)}</p>` : ''}</div>` : ''}`;
 }
 
 function renderHeader() {
   document.getElementById('site-header').innerHTML = `<a class="skip" href="#main">${t('skip')}</a><div class="wrap header-in">
-    <a class="logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="285" height="360"></a>
+    <a class="logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="171" height="216"></a>
     <div class="header-actions">
+      <button type="button" class="lang-btn" data-ui="lang" aria-label="${t('switch_lang')}">${t('other_lang')}</button>
       <button type="button" class="icon-btn" data-ui="menu" aria-label="${t('open_menu')}">${icon('menu')}</button>
       <button type="button" class="icon-btn" data-ui="search" aria-label="${t('search')}">${icon('search')}</button>
-      <button type="button" class="lang-btn" data-ui="lang" aria-label="${t('switch_lang')}">${t('other_lang')}</button>
-      <button type="button" class="cart-btn" data-ui="cart">${icon('bag')}<span class="cart-label">${t('cart')}</span><b class="cart-count"></b></button>
+      <button type="button" class="cart-btn" data-ui="cart">${icon('bag')}<span>${t('cart')}</span><b class="cart-count"></b></button>
     </div></div>`;
   setCartCount(cartCount);
 }
@@ -215,33 +221,53 @@ export function setCartCount(n) {
   bubble.hidden = !n;
 }
 
+/** Changes a text that is already in the HTML (one span per language), only when the Sheet says something else. */
+export function syncText(el, settings, field) {
+  ['ar', 'en'].forEach(lang => {
+    const span = el?.querySelector(`.${lang}`), text = settings[`${field}_${lang}`] || (lang === 'en' ? settings[`${field}_ar`] : '');
+    if (span && text && span.textContent !== text) span.textContent = text;
+  });
+}
+function renderAnnounce() {
+  const bar = document.querySelector('.announce'), s = catalog.settings;
+  if (!bar) return;
+  const field = offerTitle(s) ? 'promo_title' : 'announce';
+  syncText(bar, s, field);
+  bar.hidden = !s[`${field}_ar`];
+}
+
 function renderFooter() {
   const el = document.getElementById('site-footer');
   if (!el) return;
-  el.innerHTML = `${wave()}<div class="footer-in"><div class="wrap footer-grid">
-    <a class="footer-logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="285" height="360" loading="lazy"></a>
-    <div class="footer-cats"><h3>${t('a_categories')}</h3><ul>${categoryLinks()}</ul></div>
-    ${contactBlock()}</div>
+  el.innerHTML = `<svg class="wave" aria-hidden="true"><defs><pattern id="wave" width="56" height="22" patternUnits="userSpaceOnUse"><path d="M0 22V13Q14 1 28 13T56 13V22Z" fill="currentColor"/></pattern></defs><rect width="100%" height="22" fill="url(#wave)"/></svg>
+  <div class="footer-in"><div class="wrap footer-grid">
+    <div><a class="footer-logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="171" height="216" loading="lazy"></a><p class="slogan">${t('story_title')}</p></div>
+    <div><h3>${t('a_categories')}</h3><ul class="footer-two">${categoryLinks()}</ul></div>
+    <div><h3>QStore</h3><ul>${pageLinks()}</ul></div>
+    <div class="footer-contact">${contactBlock()}</div></div>
     <p class="wrap copyright"><bdi dir="ltr">© 2026 QStore</bdi></p></div>`;
 }
 
 function renderExtras() {
   document.querySelector('.help-pill')?.remove();
   const wa = waUrl(HELP_MESSAGE);
-  if (wa) document.body.insertAdjacentHTML('beforeend',
-    `<a class="help-pill" href="${esc(wa)}" target="_blank" rel="noopener"><img src="${QMAN}" alt="" width="36" height="36"><span>${t('ask_us')}</span></a>`);
-  if (isPreview) {
-    document.querySelector('.ribbon')?.remove();
-    document.body.insertAdjacentHTML('beforeend', `<div class="ribbon">${t('sample_ribbon')}</div>`);
-  }
+  if (wa) document.body.insertAdjacentHTML('beforeend', `<a class="help-pill" href="${esc(wa)}" ${NEW_TAB}>${icon('chat')}<span>${t('ask_us')}</span></a>`);
+  document.querySelector('.ribbon')?.remove();
+  if (isPreview) document.body.insertAdjacentHTML('beforeend', `<div class="ribbon">${t('sample_ribbon')}</div>`);
 }
 
-const openMenu = () => openDrawer({
-  title: t('menu'), cls: 'menu-drawer',
-  body: `<ul class="menu-cats">${categoryLinks()}</ul><div class="menu-contact">${contactBlock()}</div>`,
-});
+function openMenu() {
+  const d = openDrawer({
+    title: t('menu'), cls: 'menu-drawer',
+    body: `<ul class="menu-list"><li><button type="button" data-open-favs>${icon('heart')}${t('favs')}</button></li><li><button type="button" data-menu-lang>${t('other_lang')}</button></li>${categoryLinks()}${pageLinks()}</ul><div class="menu-contact">${contactBlock()}</div>`,
+  });
+  d.addEventListener('click', e => {
+    if (e.target.closest('[data-menu-lang]')) { closeDrawer(d); setLang(getLang() === 'ar' ? 'en' : 'ar'); }
+    if (e.target.closest('[data-open-favs]')) { closeDrawer(d); openFavs(); }
+  });
+}
 
-/** Call once per page. Search and cart buttons fire "qs:search" / "qs:cart" on document. */
+/** Call once per page. The cart button fires "qs:cart" on document. */
 export function mountShell() {
   renderHeader();
   applyStatic();
@@ -251,6 +277,7 @@ export function mountShell() {
       setLang(getLang() === 'ar' ? 'en' : 'ar');
       document.querySelector('.lang-btn').focus({ preventScroll: true });
     } else if (action === 'menu') openMenu();
+    else if (action === 'search') openSearch();
     else if (action) document.dispatchEvent(new CustomEvent(`qs:${action}`));
   });
   document.addEventListener('qs:lang', () => { renderHeader(); if (catalog) { renderFooter(); renderExtras(); } });
@@ -259,33 +286,32 @@ export function mountShell() {
 /** Call when the catalog has loaded: fills the menu, footer and help button. */
 export function setCatalog(data) {
   catalog = data;
+  renderAnnounce();
   renderFooter();
   renderExtras();
   document.dispatchEvent(new CustomEvent('qs:catalog', { detail: data }));
 }
 
 export const categoryOf = p => catalog.categories.find(c => c.slug === p.category);
-export const productGrid = list => `<div class="grid">${list.map(p => productCard(p, categoryOf(p))).join('')}</div>`;
+export const productGrid = (list, why = () => '') => `<div class="grid">${list.map(p => productCard(p, categoryOf(p), why(p))).join('')}</div>`;
 
-/** Friendly message with buttons, for empty and error states. */
-export const emptyState = (text, buttons = '') =>
-  `<div class="empty"><img src="${QMAN}" alt="" width="140" height="140"><p>${esc(text)}</p><div class="hero-actions">${buttons}</div></div>`;
+/** Friendly message with buttons. Qman only where he is allowed: empty cart, lost page, order sent. */
+export const emptyState = (text, buttons = '', qman = false) =>
+  `<div class="empty">${qman ? `<img src="${QMAN}" alt="Qman" width="280" height="280">` : ''}<p>${esc(text)}</p>${buttons ? `<div class="row">${buttons}</div>` : ''}</div>`;
 export const whatsappPill = (kind = 'secondary', label = t('ask_whatsapp'), message = HELP_MESSAGE) => {
   const href = waUrl(message);
-  return href ? pill(label, { href, kind, attrs: 'target="_blank" rel="noopener"' }) : '';
+  return href ? pill(label, { href, kind, attrs: NEW_TAB }) : '';
 };
 
-/** Runs a page: header, loading cards, catalog, error state, language changes. */
-export async function startPage(render, { isEnough } = {}) {
-  const main = document.getElementById('main');
+/** Runs a page: header, loading cards, catalog, error state, language changes. root = the part that waits for the catalog. */
+export async function startPage(render, { isEnough, root = document.getElementById('main'), skeleton = `<div class="wrap section">${skeletonCards(8)}</div>` } = {}) {
   mountShell();
-  document.addEventListener('qs:search', openSearch);
-  document.addEventListener('qs:lang', () => { if (catalog) render(main, catalog); });
-  main.innerHTML = `<div class="wrap section" aria-label="${t('loading')}"><div class="grid">${skeletonCards(8)}</div></div>`;
+  document.addEventListener('qs:lang', () => { if (catalog) render(root, catalog); });
+  root.innerHTML = `<div aria-label="${t('loading')}" role="status">${skeleton}</div>`;
   // New data arrived in the background. Don't redraw under someone who is typing.
   const update = fresh => {
-    const apply = () => { setCatalog(fresh); render(main, fresh); };
-    if (main.contains(document.activeElement) && document.activeElement.matches('input, select')) main.addEventListener('focusout', apply, { once: true });
+    const apply = () => { setCatalog(fresh); render(root, fresh); };
+    if (root.contains(document.activeElement) && document.activeElement.matches('input, select')) root.addEventListener('focusout', apply, { once: true });
     else apply();
   };
   let data;
@@ -293,20 +319,58 @@ export async function startPage(render, { isEnough } = {}) {
     data = await loadCatalog({ isEnough, onUpdate: update });
   } catch (err) {
     console.error(err);
-    main.innerHTML = `<div class="wrap section">${emptyState(t('load_error'), pill(t('retry'), { attrs: 'data-retry' }) + whatsappPill())}</div>`;
-    main.querySelector('[data-retry]').addEventListener('click', () => location.reload());
+    root.innerHTML = `<div class="wrap section">${emptyState(t('load_error'), pill(t('retry'), { attrs: 'data-retry' }) + whatsappPill())}</div>`;
+    root.querySelector('[data-retry]').addEventListener('click', () => location.reload());
     return;
   }
   setCatalog(data);
-  render(main, data);
-  initReveal(main);
+  render(root, data);
+  initReveal(root);
 }
+
+// The quiz is loaded only when someone opens it.
+document.addEventListener('click', async e => {
+  if (!e.target.closest('[data-quiz]')) return;
+  const quiz = import('./quiz.js');
+  if (!catalog) await new Promise(ready => document.addEventListener('qs:catalog', ready, { once: true }));
+  (await quiz).openQuiz(catalog);
+});
 
 // Coming back with the browser's Back button can restore a page with its drawer still open.
 addEventListener('pageshow', e => { if (e.persisted) document.querySelectorAll('dialog[open]').forEach(closeDrawer); });
 
-/* ---------- Search overlay ---------- */
+/* ---------- Favorites: kept on this phone, no account ---------- */
+
+const markHearts = () => { const now = favs(); document.querySelectorAll('[data-fav]').forEach(b => b.setAttribute('aria-pressed', now.includes(b.dataset.fav))); };
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-fav]');
+  if (!b) return;
+  toast(toggleFav(b.dataset.fav) ? t('fav_saved') : t('fav_removed'), 'heart');
+  markHearts();
+});
+addEventListener('pageshow', markHearts);
+
+function openFavs() {
+  if (!catalog) return;
+  const list = favs().map(code => catalog.products.find(p => p.code === code)).filter(Boolean);
+  const text = `هاي الأشياء اللي عجبتني من QStore:\n${list.map(p => `• ${p.name_ar}\n${location.origin}${productUrl(p)}`).join('\n')}`;
+  openDrawer({
+    title: t('favs'), cls: 'quiz-result',
+    body: list.length ? productGrid(list) : emptyState(t('favs_empty')),
+    foot: list.length ? `<p class="note">${t('favs_hint')}</p>${pill(t('favs_send'), { href: `https://wa.me/?text=${encodeURIComponent(text)}`, attrs: NEW_TAB })}` : '',
+  });
+}
+
+/* ---------- Search ---------- */
 const SEARCH_PAGE = 48;
+let missTimer;
+const missed = new Set();
+/** What people look for and we don't have. Sent once per word, after they stop typing. */
+function reportMiss(text) {
+  const term = text.trim().replace(/\s+/g, ' ');
+  if (term.length < 3 || term.length > 40 || missed.has(term)) return;
+  missTimer = setTimeout(() => { missed.add(term); try { navigator.sendBeacon('/api/miss', JSON.stringify({ term, visitor: visitorId() })); } catch { /* only a statistic */ } }, 1500);
+}
 
 function openSearch() {
   if (!catalog) return;
@@ -318,11 +382,13 @@ function openSearch() {
   const input = d.querySelector('input'), status = d.querySelector('.note'), results = d.querySelector('.search-results');
   let limit;
   const show = () => {
-    const found = input.value.trim() ? searchProducts(catalog.products, input.value) : [];
-    status.textContent = !input.value.trim() ? '' : found.length ? t('search_count', { n: found.length }) : '';
+    const query = input.value.trim(), found = query ? searchProducts(catalog.products, query) : [];
+    clearTimeout(missTimer);
+    if (query && !found.length) reportMiss(query);
+    status.textContent = found.length ? t('search_count', { n: found.length }) : '';
     results.innerHTML = found.length ? productGrid(found.slice(0, limit))
       + (found.length > limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : '')
-      : input.value.trim() ? emptyState(t('search_none'), whatsappPill()) : '';
+      : query ? emptyState(t('search_none'), whatsappPill()) : '';
   };
   input.addEventListener('input', () => { limit = SEARCH_PAGE; show(); });
   results.addEventListener('click', e => { if (e.target.closest('[data-more]')) { limit += SEARCH_PAGE; show(); } });
@@ -336,6 +402,6 @@ export function initReveal(root = document) {
     if (!e.isIntersecting) return;
     e.target.classList.remove('is-waiting');
     io.unobserve(e.target);
-  }), { rootMargin: '0px 0px -8% 0px' });
-  root.querySelectorAll('.reveal').forEach(el => { el.classList.add('is-waiting'); io.observe(el); });
+  }), { rootMargin: '0px 0px -6% 0px' });
+  root.querySelectorAll('.reveal').forEach(el => { if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('is-waiting'); io.observe(el); } });
 }

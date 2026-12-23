@@ -1,7 +1,26 @@
-// Catalog loading, image URLs and placeholder tiles.
+// Catalog loading, image addresses, search, category values, things kept on the phone, line drawings.
 import { APPS_SCRIPT_URL } from './config.js';
 
 export const isPreview = !APPS_SCRIPT_URL;
+
+/** Small things kept on this phone. Private mode or a full phone never breaks the page. */
+export const local = {
+  get(key, fallback = null) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full */ } },
+};
+/** A random id for this phone. It only stops one visitor from sending hundreds of orders. */
+export function visitorId() {
+  let id = local.get('qs_visitor', '');
+  if (!id) local.set('qs_visitor', id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36));
+  return id;
+}
+export const favs = () => local.get('qs_favs', []);
+/** → true when the product is now a favorite. */
+export function toggleFav(code) {
+  const now = favs(), on = !now.includes(code);
+  local.set('qs_favs', on ? [code, ...now] : now.filter(c => c !== code));
+  return on;
+}
 
 const CACHE_KEY = 'qs_catalog';
 const wantFresh = new URLSearchParams(location.search).get('fresh') === '1';
@@ -26,15 +45,13 @@ async function fetchLive() {
     data = await getJson(`${APPS_SCRIPT_URL}?action=catalog&all=1`);
     if (!data.ok) throw new Error(data.error || 'Bad answer');
   }
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ url: APPS_SCRIPT_URL, data })); } catch { /* private mode or full */ }
+  local.set(CACHE_KEY, { url: APPS_SCRIPT_URL, data });
   return data;
 }
 
 function readCache() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
-    return saved?.url === APPS_SCRIPT_URL ? saved.data : null;
-  } catch { return null; }
+  const saved = local.get(CACHE_KEY);
+  return saved?.url === APPS_SCRIPT_URL ? saved.data : null;
 }
 
 async function loadSample() {
@@ -109,11 +126,35 @@ export function searchProducts(products, query) {
   });
 }
 
+/* ---------- Write once per category ---------- */
+
+const SHARED = ['difficulty', 'time', 'age', 'photo_box', 'photo_size', 'photo_close', 'video_url', 'addons', 'who', 'mood'];
+const SHARED_TEXTS = ['contents', 'not_included', 'steps', 'faq', 'safety']; // each has _ar and _en
+
+/** The product with its category's difficulty, time, contents, steps… A value on the product itself wins. */
+export function withCategory(p, category = {}) {
+  const out = { ...p };
+  SHARED.forEach(k => { out[k] ||= category[k]; });
+  SHARED_TEXTS.forEach(k => { if (!p[`${k}_ar`] && !p[`${k}_en`]) { out[`${k}_ar`] = category[`${k}_ar`]; out[`${k}_en`] = category[`${k}_en`]; } });
+  return out;
+}
+/** "a | b | c" → ['a', 'b', 'c'] */
+export const items = text => String(text || '').split(/[|\n]/).map(x => x.trim()).filter(Boolean);
+
+export const prices = p => (p.options?.length ? p.options.map(o => o.price) : [p.price_iqd]);
+export const lowPrice = p => Math.min(...prices(p));
+export const available = p => p.in_stock !== false;
+/** Three price bands from "15000, 25000". → 0, 1 or 2 */
+export const bandLimits = settings => { const n = String(settings.price_bands || '15000, 25000').split(/[,،]/).map(Number); return n[1] > n[0] ? n.slice(0, 2) : [15000, 25000]; };
+export const bandOf = (p, [a, b]) => { const x = lowPrice(p); return x <= a ? 0 : x <= b ? 1 : 2; };
+/** Best sellers first, then the newest. */
+export const recommended = products => { const list = newestFirst(products); return [...list.filter(p => p.featured), ...list.filter(p => !p.featured)]; };
+
 export const newestFirst = products => [...products].sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
-/* ---------- Placeholder tiles (used when there is no photo) ---------- */
+/* ---------- Line drawings (used when there is no photo) ---------- */
 
 // Simple drawings on a 100×100 grid. a = main color, b = light color.
 const beads = (rows, a, b) => rows.map((row, y) => [...row].map((c, x) => c === '.' ? '' :
@@ -132,20 +173,9 @@ const MOTIFS = {
   'heat-beads': (a, b) => beads(['.xx.xx.', 'xooxoox', 'xooooox', '.xooox.', '..xox..', '...x...'], a, b),
   'water-beads': (a, b) => `<path d="M50 12c16 21 26 33 26 47a26 26 0 01-52 0c0-14 10-26 26-47z" fill="${b}" stroke="${a}" stroke-width="4"/><g fill="${a}"><circle cx="42" cy="54" r="6"/><circle cx="57" cy="60" r="6"/><circle cx="44" cy="70" r="6"/><circle cx="51" cy="41" r="4.5"/></g>`,
   'giiker': (a, b) => `<path d="M50 12l35 19v38L50 88 15 69V31z" fill="${b}"/><path d="M50 12l35 19v38L50 88 15 69V31zM15 31l35 19 35-19M50 50v38M32 21.500l35 19v38M68 21.500l-35 19v38M15 50l35 19 35-19" fill="none" stroke="${a}" stroke-width="4" stroke-linejoin="round"/>`,
+  'stands': (a, b) => `<rect x="27" y="14" width="46" height="46" rx="3" fill="${b}" stroke="${a}" stroke-width="4"/><path d="M33 52l12-15 9 10 6-6 8 11z" fill="${a}"/><circle cx="60" cy="28" r="4.500" fill="${a}"/><path d="M20 66h60M32 66L20 90M68 66l12 24M50 66v18" fill="none" stroke="${a}" stroke-width="4" stroke-linecap="round"/>`,
+  'supplies': (a, b) => `<path d="M20 48h26v32a6 6 0 01-6 6H26a6 6 0 01-6-6z" fill="${b}" stroke="${a}" stroke-width="4" stroke-linejoin="round"/><path d="M24 36h18v12H24z" fill="${a}"/><path d="M70 14l10 10-22 40-12 6 2-13z" fill="${b}" stroke="${a}" stroke-width="4" stroke-linejoin="round"/><path d="M62 28l10 9M56 86c8-9 14 5 24-6" fill="none" stroke="${a}" stroke-width="4" stroke-linecap="round"/>`,
+  'kids-sheets': (a, b) => `<rect x="34" y="14" width="46" height="60" rx="5" fill="${b}" stroke="${a}" stroke-width="4"/><rect x="20" y="26" width="46" height="60" rx="5" fill="${b}" stroke="${a}" stroke-width="4"/><path d="M43 38l4 8 9 1-6.500 6 1.500 9-8-4-8 4 1.500-9-6.500-6 9-1z" fill="${a}"/><path d="M30 74h26" stroke="${a}" stroke-width="4" stroke-linecap="round"/>`,
 };
 
-const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-
-/** SVG tile as a data URI. Without a label it is a light category picture. */
-export function placeholder({ slug, color, label = '' }) {
-  const tile = css(`--t-${color}`) || css('--t-lilac');
-  const ink = css('--ink'), cream = css('--bg-2');
-  const draw = MOTIFS[slug] || MOTIFS.giiker;
-  const body = label
-    ? `<rect width="400" height="500" fill="${tile}"/><circle cx="200" cy="210" r="160" fill="${cream}" opacity=".28"/>
-       <g transform="translate(85 95) scale(2.3)">${draw(ink, cream)}</g>
-       <text x="200" y="442" text-anchor="middle" font-family="'Readex Pro','Geeza Pro',Tahoma,sans-serif" font-weight="600" font-size="30" fill="${css(`--on-${color}`) || ink}">${esc(label)}</text>`
-    : `<rect width="400" height="500" fill="${cream}"/><circle cx="200" cy="270" r="165" fill="${tile}" opacity=".45"/>
-       <g transform="translate(80 150) scale(2.4)">${draw(ink, cream)}</g>`;
-  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500">${body}</svg>`)}`;
-}
+export const drawing = slug => `<svg viewBox="0 0 100 100" aria-hidden="true">${(MOTIFS[slug] || MOTIFS.giiker)('#303B51', '#fff')}</svg>`;

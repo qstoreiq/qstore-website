@@ -1,55 +1,67 @@
-// Cart state, cart drawer (2 steps) and the WhatsApp order message.
+// Cart state, cart drawer (2 steps) and the WhatsApp order message. All money comes from quote() in pricing.js.
 // Importing this file is enough: it listens for the header cart button and the + buttons.
 import { t, pick, getLang, formatPrice, GOVERNORATES } from './i18n.js';
-import { loadCatalog, westernDigits, esc } from './data.js';
-import { icon, pill, toast, copyText, shopPhone, openDrawer, setCartCount, waUrl, coverImg, tileStyle, sizeText, emptyState, productUrl } from './ui.js';
+import { loadCatalog, westernDigits, esc, local, visitorId, lowPrice, available } from './data.js';
+import { quote, list as codeList } from './pricing.js';
+import { govName } from './content.js';
+import { source, pixel } from './track.js';
+import { icon, pill, toast, copyText, phoneText, shopPhone, openDrawer, setCartCount, waUrl, frame, tileStyle, sizeText, emptyState, productUrl, stepList } from './ui.js';
 
-const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', VISITOR_KEY = 'qs_visitor', MAX_QTY = 99;
-
-const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
-const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full */ } };
+const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', GOV_KEY = 'qs_gov', MAX_QTY = 99;
 
 /* ---------- State ---------- */
 // line: {code, option, qty, price, name_ar, name_en}. price/name = what the customer last saw.
 let lines = [];
-let products = [], categories = [];
-let notes = ''; // kept while the page is open, not reused for the next order
+let products = [], categories = [], settings = {};
+// Kept while the page is open, not reused for the next order.
+let notes = '', gift = { on: false, note: '', hidePrice: true };
 
+const count = () => lines.reduce((n, l) => n + l.qty, 0);
 function loadLines() {
-  const saved = read(CART_KEY, []);
+  const saved = local.get(CART_KEY, []);
   lines = Array.isArray(saved) ? saved.filter(l => l?.code && l.qty > 0) : [];
-  setCartCount(lines.reduce((n, l) => n + l.qty, 0));
+  setCartCount(count());
 }
 function saveLines() {
-  write(CART_KEY, lines);
-  setCartCount(lines.reduce((n, l) => n + l.qty, 0));
+  local.set(CART_KEY, lines);
+  setCartCount(count());
 }
+const find = code => products.find(p => p.code === code);
+
+/** The governorate the customer chose, on a product page or in the cart. '' until they choose. */
+export const chosenGov = () => local.get(GOV_KEY, '');
+export const chooseGov = gov => local.set(GOV_KEY, gov);
 
 /** Current price of a product + option, or null when it can't be bought. */
 function currentPrice(code, option) {
-  const p = products.find(x => x.code === code);
-  if (!p || p.in_stock === false) return null;
+  const p = find(code);
+  if (!p || !available(p)) return null;
   if (!p.options?.length) return option ? null : p.price_iqd;
   return p.options.find(o => o.label === option)?.price ?? null;
 }
 
-export function addToCart(code, option = '', qty = 1) {
-  const p = products.find(x => x.code === code);
-  const price = currentPrice(code, option);
-  if (price === null) return;
-  const line = lines.find(l => l.code === code && l.option === option);
-  if (line) line.qty = Math.min(MAX_QTY, line.qty + qty);
-  else lines.push({ code, option, qty: Math.min(MAX_QTY, qty), price, name_ar: p.name_ar, name_en: p.name_en || '' });
+/** items: [{code, option, qty}]. One message for all of them. */
+export function addAll(items) {
+  const added = items.filter(({ code, option = '', qty = 1 }) => {
+    const price = currentPrice(code, option), p = find(code);
+    if (price === null) return false;
+    const line = lines.find(l => l.code === code && l.option === option);
+    if (line) line.qty = Math.min(MAX_QTY, line.qty + qty);
+    else lines.push({ code, option, qty: Math.min(MAX_QTY, qty), price, name_ar: p.name_ar, name_en: p.name_en || '' });
+    return true;
+  });
+  if (!added.length) return false;
   saveLines();
-  toast(t('added'));
+  pixel('AddToCart', { content_type: 'product', content_ids: added.map(i => i.code), currency: 'IQD', value: added.reduce((sum, i) => sum + currentPrice(i.code, i.option || '') * (i.qty || 1), 0) });
+  return true;
 }
+export const addToCart = (code, option = '', qty = 1) => { if (addAll([{ code, option, qty }])) toast(t('added')); };
 
 /** Matches the cart to the catalog. Returns sentences telling the customer what changed. */
 function recheck() {
   const changes = [];
   lines = lines.filter(l => {
-    const price = currentPrice(l.code, l.option);
-    const name = pick(l, 'name');
+    const price = currentPrice(l.code, l.option), name = pick(l, 'name');
     if (price === null) { changes.push(t('item_gone', { name })); return false; }
     if (price !== l.price) { changes.push(t('price_changed', { name, price: formatPrice(price) })); l.price = price; }
     return true;
@@ -58,7 +70,20 @@ function recheck() {
   return changes;
 }
 
-const total = () => lines.reduce((sum, l) => sum + l.price * l.qty, 0);
+const sum = (gov = chosenGov(), wrap = gift.on) => quote({ lines: lines.map(l => ({ category: find(l.code)?.category, price: l.price, qty: l.qty })), gov, gift: wrap }, settings);
+
+/** Products, discount, delivery, gift, total. The same rows in both steps. */
+export function sumRows(q, gov) {
+  const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
+  const place = gov ? ` (${esc(govName(gov))})` : '', soft = text => `<span class="soft-value">${text}</span>`;
+  const delivery = q.free ? t('free_done') : q.delivery !== null ? formatPrice(q.delivery) : soft(settings.delivery_fees && !gov ? t('delivery_choose') : t('delivery_ask'));
+  return row(t('sum_products'), formatPrice(q.products))
+    + (q.discount ? row(t('sum_discount'), formatPrice(q.discount), 'sum-off') : '')
+    + row(t('sum_delivery') + place, delivery)
+    + (q.gift ? row(t('sum_gift'), formatPrice(q.gift)) : '')
+    + row(t(q.delivery === null ? 'sum_total_without' : 'sum_total'), formatPrice(q.total), 'sum-total');
+}
+const sums = () => `<dl class="sum">${sumRows(sum(), chosenGov())}</dl>`;
 
 /* ---------- WhatsApp order message (always Arabic) ---------- */
 const arPrice = n => `${Number(n).toLocaleString('en-US')} د.ع`;
@@ -71,14 +96,13 @@ function orderNumber(now = new Date()) {
   return `QS-${date}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
 }
 
-export function orderMessage(number, customer) {
+export function orderMessage(number, customer, q) {
   const items = lines.map(l => {
-    const p = products.find(x => x.code === l.code);
-    const category = categories.find(c => c.slug === p?.category);
+    const p = find(l.code), category = categories.find(c => c.slug === p?.category), size = l.option || p?.size;
     return [
       `• ${category ? `${category.name_ar} - ` : ''}${l.name_ar}`,
       `  الكود: ${l.code}`,
-      ...(l.option ? [`  القياس: ${LRM}${l.option}`] : []),
+      ...(size ? [`  القياس: ${LRM}${size}`] : []),
       `  العدد: ${l.qty}`,
       `  السعر: ${arPrice(l.price * l.qty)}`,
     ].join('\n');
@@ -86,10 +110,16 @@ export function orderMessage(number, customer) {
   return [
     `طلب جديد من موقع QStore\nرقم الطلب: ${number}`,
     ...items,
-    `المجموع: ${arPrice(total())}\nرسوم التوصيل تنحسب بعدين`,
-    [`الاسم: ${oneLine(customer.name)}`, `الهاتف: ${customer.phone}`, `المحافظة: ${customer.gov}`,
-      `العنوان: ${oneLine(customer.area)}`, `ملاحظات: ${oneLine(customer.notes) || '-'}`,
-      ...(getLang() === 'en' ? ['لغة الزبون: إنكليزي'] : [])].join('\n'),
+    [`مجموع المنتجات: ${arPrice(q.products)}`,
+      q.discount && `الخصم: ${arPrice(q.discount)}`,
+      q.free ? `التوصيل (${customer.gov}): علينا` : q.delivery === null ? 'التوصيل: نأكده وياك' : `التوصيل (${customer.gov}): ${arPrice(q.delivery)}`,
+      q.gift && `تغليف الهدية: ${arPrice(q.gift)}`,
+      `${q.delivery === null ? 'المجموع بدون التوصيل' : 'المجموع الكلي'}: ${arPrice(q.total)}`].filter(Boolean).join('\n'),
+    [`الاسم: ${customer.name}`, `الهاتف: ${customer.phone}`, `المحافظة: ${customer.gov}`, `العنوان: ${customer.area}`,
+      gift.on && `هدية: نعم${gift.hidePrice ? '، بدون سعر داخل العلبة' : ''}`,
+      gift.on && oneLine(gift.note) && `رسالة البطاقة: ${oneLine(gift.note)}`,
+      `ملاحظات: ${oneLine(customer.notes) || '-'}`,
+      getLang() === 'en' && 'لغة الزبون: إنكليزي'].filter(Boolean).join('\n'),
   ].join('\n\n');
 }
 
@@ -103,7 +133,6 @@ const stepsHead = n => `<ol class="steps">${[t('step_products'), t('step_deliver
   `<li${i + 1 === n ? ' aria-current="step"' : ''}>${i + 1} · ${label}</li>`).join('')}</ol>`;
 const notice = changes => changes.length
   ? `<div class="notice" role="alert"><b>${t('cart_changed')}</b><ul>${changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : '';
-const totalHtml = () => `<p class="total num"><span>${t('subtotal')}</span><span>${formatPrice(total())}</span></p><p class="note">${t('delivery_later')}</p>`;
 
 function setView(body, foot) {
   drawer.querySelector('.drawer-body').innerHTML = body;
@@ -111,21 +140,39 @@ function setView(body, foot) {
 }
 const toTop = () => { drawer.querySelector('.drawer-body').scrollTop = 0; };
 
+/** How close the customer is to the next benefit. */
+function benefit() {
+  const q = sum();
+  const text = q.free ? t('free_done') : q.thirdLeft ? t('third_left')
+    : q.freeLeftPieces === 1 ? t('free_left_pieces') : q.freeLeftPieces ? t('free_left_many', { n: q.freeLeftPieces })
+      : q.freeLeft ? t('free_left', { amount: formatPrice(q.freeLeft) }) : '';
+  return text && `<p class="hint${q.free ? ' is-reached' : ''}">${icon(q.free ? 'check' : 'plus')}${text}</p>`;
+}
+
+/** Add-ons the owner chose for a category: in stock, one price. */
+export const addonsOf = category => codeList(category?.addons).map(find).filter(p => p && available(p) && (p.options?.length || 0) < 2);
+export const onlyOption = p => (p.options?.length === 1 ? p.options[0].label : '');
+
+function suggestion() {
+  const p = lines.flatMap(l => addonsOf(categories.find(c => c.slug === find(l.code)?.category))).find(a => !lines.some(l => l.code === a.code));
+  return p ? `<div class="suggest" style="${tileStyle(categories.find(c => c.slug === p.category)?.color)}">${frame(p.photos?.[0], p.category, { sizes: '56px', widths: [200] })}
+    <p>${esc(pick(p, 'name'))}<br><b class="num">${formatPrice(lowPrice(p))}</b></p><button type="button" class="chip" data-suggest="${esc(p.code)}">${icon('plus')}${t('add_short')}</button></div>` : '';
+}
+
 function showProducts(changes = []) {
   changes = [...changes, ...recheck()]; // every line below is buyable after this
   if (!lines.length) {
-    setView(notice(changes) + emptyState(t('cart_empty'), pill(t('shop_categories'), { href: '/#categories', attrs: 'data-close' })), '');
+    setView(notice(changes) + emptyState(t('cart_empty'), pill(t('shop_categories'), { href: '/#categories', attrs: 'data-close' }), true), '');
     return;
   }
   setView(stepsHead(1) + notice(changes) + lines.map((l, i) => {
-    const p = products.find(x => x.code === l.code);
-    const c = categories.find(x => x.slug === p.category);
-    return `<div class="line" style="${tileStyle(c?.color)}"><a class="line-photo" href="${productUrl(p)}" tabindex="-1" aria-hidden="true">${coverImg(p, c, '76px')}</a><div>
+    const p = find(l.code), c = categories.find(x => x.slug === p.category);
+    return `<div class="line" style="${tileStyle(c?.color)}"><a href="${productUrl(p)}" tabindex="-1" aria-hidden="true">${frame(p.photos?.[0], p.category, { sizes: '76px', widths: [200, 400] })}</a><div>
       <p class="line-name"><a href="${productUrl(p)}">${esc(pick(p, 'name'))}</a></p>
       <p class="card-meta"><bdi>${esc(l.code)}</bdi>${l.option ? ` · ${sizeText(l.option)}` : ''}</p>
-      <p class="num">${formatPrice(l.price * l.qty)}</p>
-      <div class="line-row">${stepper(l.qty, i)}<button type="button" class="line-remove" data-remove="${i}">${t('remove')}</button></div></div></div>`;
-  }).join(''), totalHtml() + pill(t('continue_delivery'), { attrs: 'data-step2' }));
+      <p class="num"><b>${formatPrice(l.price * l.qty)}</b></p>
+      <div class="line-row">${stepper(l.qty, i)}<button type="button" class="link-btn" data-remove="${i}">${t('remove')}</button></div></div></div>`;
+  }).join('') + benefit() + suggestion(), sums() + pill(t('continue_delivery'), { attrs: 'data-step2' }));
 }
 
 /** − 1 + control. Buttons carry data-qty="1|-1" and data-i. */
@@ -133,18 +180,24 @@ export const stepper = (qty, i = 0) => `<span class="stepper" role="group" aria-
   <button type="button" data-qty="1" data-i="${i}" aria-label="${t('increase')}"${qty >= MAX_QTY ? ' disabled' : ''}>${icon('plus')}</button><output>${qty}</output>
   <button type="button" data-qty="-1" data-i="${i}" aria-label="${t('decrease')}"${qty <= 1 ? ' disabled' : ''}>${icon('minus')}</button></span>`;
 
+export const govOptions = selected => GOVERNORATES.map(g => `<option value="${g[0]}"${g[0] === selected ? ' selected' : ''}>${g[getLang() === 'en' ? 1 : 0]}</option>`).join('');
+
 function showDelivery(changes = []) {
-  const c = read(CUSTOMER_KEY, {});
-  const en = getLang() === 'en' ? 1 : 0;
+  const c = local.get(CUSTOMER_KEY, {}), gov = chosenGov();
   const field = (name, label, control) => `<div class="field"><label for="f-${name}">${label}</label>${control}<p class="field-error" id="e-${name}" hidden></p></div>`;
   const attrs = name => `id="f-${name}" name="${name}" aria-describedby="e-${name}"`;
+  const wrap = Number(settings.gift_wrap_price) > 0 ? ` <small class="card-meta">${t('gift_wrap', { price: formatPrice(settings.gift_wrap_price) })}</small>` : '';
   setView(`${stepsHead(2)}${notice(changes)}<form novalidate>
     ${field('name', t('f_name'), `<input ${attrs('name')} autocomplete="name" maxlength="80" required value="${esc(c.name)}">`)}
     ${field('phone', t('f_phone'), `<input ${attrs('phone')} type="tel" autocomplete="tel" maxlength="24" required placeholder="07XXXXXXXXX" value="${esc(c.phone)}">`)}
-    ${field('gov', t('f_gov'), `<select ${attrs('gov')} required><option value="">${t('f_gov_ph')}</option>${GOVERNORATES.map(g => `<option value="${g[0]}"${g[0] === c.gov ? ' selected' : ''}>${g[en]}</option>`).join('')}</select>`)}
+    ${field('gov', t('f_gov'), `<select ${attrs('gov')} required><option value="">${t('f_gov_ph')}</option>${govOptions(gov)}</select>`)}
     ${field('area', t('f_area'), `<input ${attrs('area')} autocomplete="street-address" maxlength="200" required value="${esc(c.area)}">`)}
-    ${field('notes', `${t('f_notes')} <small>(${t('optional')})</small>`, `<textarea ${attrs('notes')} maxlength="500">${esc(notes)}</textarea>`)}</form>`,
-  `${totalHtml()}${pill(t('send_order'), { attrs: 'data-send' })}<button type="button" class="line-remove" data-step1>${t('back_products')}</button>`);
+    ${field('notes', `${t('f_notes')} <small>(${t('optional')})</small>`, `<textarea ${attrs('notes')} maxlength="500">${esc(notes)}</textarea>`)}
+    ${settings.gift_on === false ? '' : `<div class="gift-box"><label class="tick"><input type="checkbox" name="gift"${gift.on ? ' checked' : ''}><span>${t('is_gift')}${wrap}</span></label>
+      <div data-gift${gift.on ? '' : ' hidden'}><div class="field"><label for="f-card">${t('gift_note')}</label><textarea id="f-card" name="card" maxlength="150">${esc(gift.note)}</textarea></div>
+        <label class="tick"><input type="checkbox" name="hide"${gift.hidePrice ? ' checked' : ''}><span>${t('no_price')}</span></label></div></div>`}
+    <button type="button" class="link-btn" data-step1>${t('back_products')}</button></form>`,
+  `<div data-sums>${sums()}</div>${pill(t('send_order'), { attrs: 'data-send' })}<p class="note">${t('save_note')} <a class="link-btn" href="/privacy">${t('privacy_link')}</a></p>`);
 }
 
 function formValues() {
@@ -153,9 +206,11 @@ function formValues() {
 }
 
 function saveForm() {
-  const { notes: n, ...customer } = formValues();
+  const { notes: n, gov, ...customer } = formValues(), f = drawer.querySelector('form').elements;
   notes = n;
-  write(CUSTOMER_KEY, customer);
+  if (f.gift) gift = { on: f.gift.checked, note: f.card.value, hidePrice: f.hide.checked };
+  chooseGov(gov);
+  local.set(CUSTOMER_KEY, customer);
 }
 
 /** Shows messages under wrong fields. Returns true when everything is fine. */
@@ -163,8 +218,7 @@ function validate(v) {
   const bad = { name: !v.name, phone: !/^07\d{9}$/.test(v.phone), gov: !v.gov, area: !v.area };
   for (const [name, wrong] of Object.entries(bad)) {
     const input = drawer.querySelector(`#f-${name}`), error = drawer.querySelector(`#e-${name}`);
-    input.toggleAttribute('aria-invalid', wrong);
-    if (wrong) input.setAttribute('aria-invalid', 'true');
+    if (wrong) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
     error.hidden = !wrong;
     error.textContent = wrong ? t(`err_${name}`) : '';
   }
@@ -172,20 +226,14 @@ function validate(v) {
   return !Object.values(bad).some(Boolean);
 }
 
-/** A random id for this phone. It only stops one visitor from sending hundreds of orders. */
-function visitorId() {
-  let id = read(VISITOR_KEY, '');
-  if (!id) write(VISITOR_KEY, id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36));
-  return id;
-}
-
 /** Puts the order in our Sheet even if the customer never presses send in WhatsApp. Never waits for the answer. */
-function saveOrder(number, customer) {
+function saveOrder(number, customer, q) {
   const order = {
     order_no: number, name: customer.name, phone: customer.phone, gov: customer.gov, area: customer.area, notes: oneLine(customer.notes),
+    gift: gift.on, gift_note: gift.on ? [oneLine(gift.note), gift.hidePrice ? '' : '(السعر مسموح داخل العلبة)'].filter(Boolean).join(' ') : '',
     items: lines.map(l => `${l.name_ar}${l.option ? ` (${l.option})` : ''} × ${l.qty} = ${arPrice(l.price * l.qty)}`).join('\n'),
-    codes: lines.map(l => `${l.code}x${l.qty}`).join(', '), pieces: lines.reduce((n, l) => n + l.qty, 0),
-    products_total: total(), discount: 0, delivery: '', gift_fee: 0, total: total(), lang: getLang(), visitor: visitorId(),
+    codes: lines.map(l => `${l.code}x${l.qty}`).join(', '), pieces: count(),
+    products_total: q.products, discount: q.discount, delivery: q.delivery ?? '', gift_fee: q.gift, total: q.total, lang: getLang(), visitor: visitorId(), ...source(),
   };
   try { navigator.sendBeacon('/api/order', JSON.stringify(order)); } catch { /* WhatsApp still opens */ }
 }
@@ -201,29 +249,40 @@ function send() {
     toTop();
     return;
   }
-  const number = orderNumber(), url = waUrl(orderMessage(number, customer));
-  orderText = orderMessage(number, customer);
-  saveOrder(number, customer);
+  const number = orderNumber(), q = sum(customer.gov);
+  orderText = orderMessage(number, customer, q);
+  const url = waUrl(orderText);
+  saveOrder(number, customer, q);
   if (url) window.open(url, '_blank', 'noopener');
-  setView(`<div class="done">${url ? emptyState(t('order_ready')) : cantOpen()}<p class="num">${t('order_no')}: <bdi>${number}</bdi></p>
-      ${url ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${t('wa_not_open')}</a><details class="more-fields"><summary>${t('wa_problem')}</summary>${cantOpen()}</details>` : ''}</div>`,
-  `${pill(t('empty_cart'), { kind: 'secondary', attrs: 'data-empty' })}<button type="button" class="line-remove" data-step1>${t('back_cart')}</button>`);
+  pixel('Lead', { content_ids: lines.map(l => l.code), currency: 'IQD', value: q.products - q.discount });
+  setView(`<div class="done">${url ? emptyState(t('order_ready'), '', true) : cantOpen()}<p class="num">${t('order_no')}: <b><bdi>${number}</bdi></b></p><p>${t('thanks')}</p>
+      ${url ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${t('wa_not_open')}</a><details class="more-fields"><summary>${t('wa_problem')}</summary>${cantOpen()}</details>` : ''}
+      <div class="soft"><h3>${t('done_next')}</h3>${stepList([t('done_1'), t('done_2'), t(settings.parcel_check === 'all' ? 'done_3_check' : 'done_3')])}</div>
+      <p>${t('done_share')}</p></div>`,
+  `${pill(t('empty_cart'), { kind: 'secondary', attrs: 'data-empty' })}<p class="more"><button type="button" class="link-btn" data-step1>${t('back_cart')}</button></p>`);
   toTop();
 }
 
 let orderText = '';
 /** WhatsApp didn't open: say what to do, with our number and a button that copies the order. */
-const cantOpen = () => `<div class="notice"><p>${esc(shopPhone() ? t('err_whatsapp', { phone: shopPhone() }) : t('err_whatsapp_no_phone')).replace(/0\d{10}/, '<a href="tel:$&"><bdi dir="ltr">$&</bdi></a>')}</p>
+const cantOpen = () => `<div class="notice"><p>${phoneText(shopPhone() ? t('err_whatsapp', { phone: shopPhone() }) : t('err_whatsapp_no_phone'))}</p>
   ${pill(t('copy_order'), { kind: 'secondary', attrs: 'data-copy-order' })}</div>`;
 
 /** Fetches the newest catalog in the background while the customer fills the form. */
 async function refresh() {
-  try { ({ products, categories } = await loadCatalog({ network: true })); } catch { /* keep what we have */ }
+  try { const fresh = await loadCatalog({ network: true }); ({ categories, settings } = fresh); products = fresh.all; } catch { /* keep what we have */ }
+}
+
+function toDelivery() {
+  showDelivery();
+  toTop();
+  refresh();
+  pixel('InitiateCheckout', { content_ids: lines.map(l => l.code), currency: 'IQD', value: sum().products });
 }
 
 function onClick(e) {
   const hit = sel => e.target.closest(sel);
-  const qty = hit('[data-qty]'), remove = hit('[data-remove]');
+  const qty = hit('[data-qty]'), remove = hit('[data-remove]'), extra = hit('[data-suggest]');
   if (qty) {
     const { i, qty: step } = qty.dataset;
     lines[i].qty = Math.min(MAX_QTY, Math.max(1, lines[i].qty + Number(step)));
@@ -235,28 +294,37 @@ function onClick(e) {
     lines.splice(Number(remove.dataset.remove), 1);
     saveLines();
     showProducts();
-  } else if (hit('[data-step2]')) { showDelivery(); toTop(); refresh(); }
+  } else if (extra) { addToCart(extra.dataset.suggest, onlyOption(find(extra.dataset.suggest))); showProducts(); }
+  else if (hit('[data-step2]')) toDelivery();
   else if (hit('[data-step1]')) { showProducts(); toTop(); }
   else if (hit('[data-send]')) send();
   else if (hit('[data-copy-order]')) copyText(orderText);
-  else if (hit('[data-empty]')) { lines = []; notes = ''; saveLines(); showProducts(); }
+  else if (hit('[data-empty]')) { lines = []; notes = ''; gift = { on: false, note: '', hidePrice: true }; saveLines(); showProducts(); }
 }
 
-function openCart() {
+/** delivery = go straight to the second step ("order now"). */
+export function openCart({ delivery = false } = {}) {
   if (!products.length) return;
   drawer = openDrawer({ title: t('your_cart'), body: '', cls: 'cart-drawer' });
   drawer.addEventListener('click', onClick);
-  drawer.addEventListener('input', e => { if (e.target.form) saveForm(); });
+  drawer.addEventListener('input', e => {
+    if (!e.target.form) return;
+    saveForm();
+    if (e.target.name === 'gift') drawer.querySelector('[data-gift]').hidden = !gift.on;
+    // Only the sums change here. Redrawing the button could swallow the tap that is on its way to it.
+    if (e.target.name === 'gift' || e.target.name === 'gov') drawer.querySelector('[data-sums]').innerHTML = sums();
+  });
   drawer.addEventListener('submit', e => e.preventDefault());
   showProducts();
+  if (delivery && lines.length) toDelivery();
 }
 
 /* ---------- Wiring ---------- */
-document.addEventListener('qs:catalog', e => { ({ products, categories } = e.detail); loadLines(); });
-document.addEventListener('qs:cart', openCart);
+document.addEventListener('qs:catalog', e => { ({ categories, settings } = e.detail); products = e.detail.all; loadLines(); });
+document.addEventListener('qs:cart', () => openCart());
 document.addEventListener('click', e => {
   const add = e.target.closest('[data-add]');
-  if (add) addToCart(add.dataset.add);
+  if (add) addToCart(add.dataset.add, onlyOption(find(add.dataset.add) || {}));
 });
 // Another tab, or the Back button, may have changed the cart.
 addEventListener('storage', e => {

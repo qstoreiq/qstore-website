@@ -1,74 +1,107 @@
-// /c/<slug> shows one category. /all lists every product.
+// /c/<slug> shows one category. /all lists every product; /all?who=kid or ?price=1 opens it already filtered.
 import './cart.js';
-import { t, pick } from './i18n.js';
-import { newestFirst, searchProducts, esc } from './data.js';
-import { startPage, icon, pill, waveEdge, tileStyle, productGrid, emptyState, whatsappPill } from './ui.js';
+import { t, pick, formatPrice } from './i18n.js';
+import { newestFirst, recommended, searchProducts, withCategory, items, lowPrice, bandLimits, bandOf, esc } from './data.js';
+import { list } from './pricing.js';
+import { startPage, icon, pill, tileStyle, productGrid, stepList, outLink, emptyState, whatsappPill, openDrawer, categoryOf, sizeText } from './ui.js';
 
 const slug = location.pathname.startsWith('/c/') ? decodeURIComponent(location.pathname.slice(3)) : '';
-const filter = { tag: '', query: '', sort: 'new' }; // survives a language switch
+const link = new URLSearchParams(location.search);
+const PAGE = 24, NONE = { tag: '', size: '', difficulty: '', price: '', who: '' };
+const filter = { ...NONE, query: '', sort: 'best', price: link.get('price') || '', who: link.get('who') || '' }; // survives a language switch
+let limit = PAGE;
 
-const lowPrice = p => (p.options?.length ? Math.min(...p.options.map(o => o.price)) : p.price_iqd);
 const SORTS = {
+  best: recommended,
   new: newestFirst,
-  low: list => [...list].sort((a, b) => lowPrice(a) - lowPrice(b)),
-  high: list => [...list].sort((a, b) => lowPrice(b) - lowPrice(a)),
+  low: x => [...x].sort((a, b) => lowPrice(a) - lowPrice(b)),
+  high: x => [...x].sort((a, b) => lowPrice(b) - lowPrice(a)),
 };
+const sizesOf = p => [...(p.options || []).map(o => o.label), p.size].filter(Boolean);
 
-function topTags(products) {
+/** How often each value appears, most common first. */
+function tally(values) {
   const count = new Map();
-  products.flatMap(p => p.tags || []).forEach(tag => count.set(tag, (count.get(tag) || 0) + 1));
-  return [...count].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([tag]) => tag);
+  values.forEach(v => count.set(v, (count.get(v) || 0) + 1));
+  return [...count].sort((a, b) => b[1] - a[1]).map(([v]) => v);
 }
 
-function render(main, { categories, products }) {
-  const index = categories.findIndex(c => c.slug === slug);
-  const category = categories[index];
-  const homeLink = pill(t('all_categories'), { href: '/#categories' });
+function render(main, { categories, products, settings }) {
+  const category = categories.find(c => c.slug === slug);
   if (slug && !category) {
-    main.innerHTML = `<div class="wrap section">${emptyState(t('category_missing'), homeLink)}</div>`;
+    main.innerHTML = `<div class="wrap section">${emptyState(t('category_missing'), pill(t('all_categories'), { href: '/#categories' }))}</div>`;
     return;
   }
-  const all = category ? products.filter(p => p.category === slug) : products;
-  const title = category ? pick(category, 'name') : t('all_products');
-  const tags = topTags(all);
+  const all = products.filter(p => !category || p.category === slug).map(p => withCategory(p, categoryOf(p)));
+  const title = category ? pick(category, 'name') : t('all_products'), blurb = category ? pick(category, 'blurb') : '';
+  const limits = bandLimits(settings), steps = category ? items(pick(category, 'steps')) : [];
   document.title = `${title} | QStore`;
 
-  main.innerHTML = `<div style="${tileStyle(category?.color)}"><div class="band"><div class="wrap band-in">
-      <a class="back-pill" href="/#categories">${icon('arrow', 'flip')}${t('all_categories')}</a>
-      ${category ? `<p>${t('section_of', { n: String(index + 1).padStart(2, '0'), total: categories.length })}</p>` : ''}
-      <h1 class="display">${esc(title)}</h1>${category ? `<p>${esc(pick(category, 'blurb'))}</p>` : ''}</div></div>
-      <div class="band-edge">${waveEdge()}</div></div>
+  // One line per filter: which values the products really have, how to name them, and the test.
+  const filters = {
+    tag: { values: tally(all.flatMap(p => p.tags || [])).slice(0, 8), name: v => esc(v), test: (p, v) => p.tags?.includes(v) },
+    size: { values: tally(all.flatMap(sizesOf)), name: v => sizeText(v), test: (p, v) => sizesOf(p).includes(v) },
+    difficulty: { values: ['easy', 'medium', 'hard'].filter(v => all.some(p => p.difficulty === v)), name: v => t(v), test: (p, v) => p.difficulty === v },
+    price: { values: ['1', '2', '3'].filter(v => all.some(p => bandOf(p, limits) === v - 1)), name: v => t(`band_${v}`, { a: formatPrice(limits[0]), b: formatPrice(limits[1]) }), test: (p, v) => bandOf(p, limits) === v - 1 },
+    who: { values: ['me', 'gift', 'kid', 'together'].filter(v => all.some(p => list(p.who).includes(v))), name: v => t(`who_${v}`), test: (p, v) => list(p.who).includes(v) },
+  };
+  Object.keys(filters).forEach(k => { if (filter[k] && !filters[k].values.includes(filter[k])) filter[k] = ''; });
+  // A filter that every product passes helps nobody.
+  const useful = ['size', 'difficulty', 'price', 'who'].filter(k => filters[k].values.some(v => all.some(p => !filters[k].test(p, v))) || filter[k]);
+  const chip = (k, v) => `<button type="button" class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${filter[k] === v}">${v ? filters[k].name(v) : t('all')}</button>`;
+  const tags = filters.tag.values;
+
+  main.innerHTML = `<div class="cat-head" style="${tileStyle(category?.color)}"><div class="wrap">
+      <a class="crumb" href="/#categories">${icon('arrow', 'flip')}${t('all_categories')}</a><h1 class="title">${esc(title)}</h1>${blurb ? `<p>${esc(blurb)}</p>` : ''}</div></div>
     ${all.length ? `<div class="filters"><div class="wrap">
       <div class="filters-row"><label class="field"><span class="sr-only">${t('search')}</span><input type="search" enterkeyhint="search" autocomplete="off" placeholder="${t('search_ph')}" value="${esc(filter.query)}"></label>
-        <label class="field"><span class="sr-only">${t('sort')}</span><select>${Object.keys(SORTS).map(k => `<option value="${k}"${k === filter.sort ? ' selected' : ''}>${t(`sort_${k}`)}</option>`).join('')}</select></label></div>
-      ${tags.length ? `<div class="chips">${['', ...tags].map(tag => `<button type="button" class="chip" data-tag="${esc(tag)}" aria-pressed="${tag === filter.tag}">${tag ? esc(tag) : t('all')}</button>`).join('')}</div>` : ''}</div></div>` : ''}
-    <div class="wrap"><p class="count" role="status"></p><div class="results"></div></div><div class="section"></div>`;
+        <label class="field"><span class="sr-only">${t('sort')}</span><select>${Object.keys(SORTS).map(k => `<option value="${k}"${k === filter.sort ? ' selected' : ''}>${t(`sort_${k}`)}</option>`).join('')}</select></label>
+        ${useful.length ? `<button type="button" class="chip" data-open-filters>${icon('sliders')}${t('filter')}</button>` : ''}</div>
+      ${tags.length ? `<div class="chips" data-tags>${['', ...tags].map(v => chip('tag', v)).join('')}</div>` : ''}</div></div>` : ''}
+    <div class="wrap"><div class="wrap-chips picked"></div><p class="count" role="status"></p><div class="results"></div></div>
+    ${steps.length ? `<section class="section"><div class="wrap"><div class="section-head"><h2 class="title">${t('make_title')}</h2></div>${stepList(steps)}${outLink(t('watch_how'), category.video_url)}</div></section>` : '<div class="section"></div>'}`;
 
-  const status = main.querySelector('.count'), results = main.querySelector('.results');
+  const find = q => main.querySelector(q), picked = find('.picked'), results = find('.results');
+  const found = () => searchProducts(all, filter.query).filter(p => Object.keys(filters).every(k => !filter[k] || filters[k].test(p, filter[k])));
   const show = () => {
-    const found = SORTS[filter.sort](searchProducts(all, filter.query).filter(p => !filter.tag || p.tags?.includes(filter.tag)));
-    const available = found.filter(p => p.in_stock !== false).length;
-    status.textContent = found.length ? t('available_now', { n: available }) : '';
-    results.innerHTML = found.length ? productGrid(found)
+    const hits = SORTS[filter.sort](found()), on = useful.filter(k => filter[k]);
+    main.querySelectorAll('[data-tags] .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.v === filter.tag));
+    picked.hidden = !on.length;
+    picked.innerHTML = on.map(k => { const name = filters[k].name(filter[k]); return `<button type="button" class="chip" data-drop="${k}" aria-label="${t('filter_remove', { name: name.replace(/<[^>]+>/g, '') })}">${name}${icon('close')}</button>`; }).join('');
+    find('.count').textContent = hits.length ? t('available_now', { n: hits.filter(p => p.in_stock !== false).length }) : '';
+    results.innerHTML = hits.length ? productGrid(hits.slice(0, limit)) + (hits.length > limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : '')
       : !all.length ? emptyState(t('category_empty'), whatsappPill('primary'))
-        : emptyState(t('search_none'), pill(t('clear'), { attrs: 'data-clear' }) + whatsappPill());
+        : emptyState(t(on.length || filter.tag ? 'filter_none' : 'search_none'), pill(t('clear'), { attrs: 'data-clear' }) + whatsappPill());
   };
+  const change = (k, v) => { filter[k] = v; limit = PAGE; show(); };
   show();
 
-  main.querySelector('.filters input')?.addEventListener('input', e => { filter.query = e.target.value; show(); });
-  main.querySelector('.filters select')?.addEventListener('change', e => { filter.sort = e.target.value; show(); });
-  main.querySelector('.chips')?.addEventListener('click', e => {
-    const chip = e.target.closest('.chip');
-    if (!chip) return;
-    filter.tag = chip.dataset.tag;
-    main.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === chip));
-    show();
-  });
-  results.addEventListener('click', e => {
-    if (!e.target.closest('[data-clear]')) return;
-    filter.tag = filter.query = '';
-    render(main, { categories, products });
-  });
+  function openFilters() {
+    const body = () => useful.map(k => `<div class="field"><span>${t({ who: 'filter_who', price: 'filter_price', size: 'fact_size', difficulty: 'fact_difficulty' }[k])}</span><div class="wrap-chips">${filters[k].values.map(v => chip(k, v)).join('')}</div></div>`).join('')
+      + `<button type="button" class="link-btn" data-none>${t('filter_clear')}</button>`;
+    const foot = () => pill(t('filter_show', { n: found().length }), { attrs: 'data-close' });
+    const d = openDrawer({ title: t('filter'), body: body(), foot: foot() });
+    d.addEventListener('click', e => {
+      const c = e.target.closest('[data-k]');
+      if (c) change(c.dataset.k, filter[c.dataset.k] === c.dataset.v ? '' : c.dataset.v);
+      else if (e.target.closest('[data-none]')) { Object.assign(filter, NONE); change('tag', ''); } else return;
+      d.querySelector('.drawer-body').innerHTML = body();
+      d.querySelector('.drawer-foot').innerHTML = foot();
+      if (c) d.querySelector(`[data-k="${c.dataset.k}"][data-v="${CSS.escape(c.dataset.v)}"]`)?.focus();
+    });
+  }
+
+  // "on…", not listeners: a redraw replaces them instead of adding more.
+  main.oninput = e => { if (e.target.matches('.filters input')) change('query', e.target.value); };
+  main.onchange = e => { if (e.target.matches('.filters select')) change('sort', e.target.value); };
+  main.onclick = e => {
+    const hit = q => e.target.closest(q), tag = hit('[data-tags] .chip'), drop = hit('[data-drop]');
+    if (tag) change('tag', tag.dataset.v);
+    else if (drop) change(drop.dataset.drop, '');
+    else if (hit('[data-open-filters]')) openFilters();
+    else if (hit('[data-more]')) { const at = limit; limit += PAGE; show(); results.querySelectorAll('.card-name a')[at]?.focus({ preventScroll: true }); }
+    else if (hit('[data-clear]')) { Object.assign(filter, NONE, { query: '' }); limit = PAGE; render(main, { categories, products, settings }); }
+  };
 }
 
 startPage(render);

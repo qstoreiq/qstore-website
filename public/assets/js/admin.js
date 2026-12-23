@@ -1,7 +1,7 @@
 // Owner admin: products, add/edit, bulk add, categories, settings.
 import { APPS_SCRIPT_URL, SITE_URL } from './config.js';
 import { t, pick, getLang, setLang, formatPrice } from './i18n.js';
-import { img, imgAttrs, placeholder, searchProducts, newestFirst, westernDigits, esc } from './data.js';
+import { img, imgAttrs, drawing, searchProducts, newestFirst, westernDigits, esc } from './data.js';
 import { icon, toast, copyText, pill, emptyState, skeletonCards, LOGO } from './ui.js';
 import { byPlace } from './pricing.js';
 
@@ -134,7 +134,7 @@ async function uploadPhoto(file) {
 }
 
 const thumb = (photo, slug) => (photo ? imgAttrs(photo, [400], '46vw')
-  : `src="${placeholder({ slug, color: categoryBySlug(slug)?.color || 'lilac' })}"`);
+  : `src="data:image/svg+xml,${encodeURIComponent(drawing(slug).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))}"`);
 
 /* ==================== Small form pieces ==================== */
 
@@ -269,7 +269,7 @@ function productForm(root, product, { onDone, onArchived }) {
         ${area('contents_ar', t('a_contents_ar'), draft.contents_ar)}${area('contents_en', t('a_contents_en'), draft.contents_en)}
         ${input('tags', t('a_tags'), draft.tags, 'dir="auto"')}</details>
       ${saveBar(t('a_save'))}
-      ${product ? `<button type="button" class="line-remove danger" data-archive>${t('a_archive')}</button>` : ''}`;
+      ${product ? `<button type="button" class="link-btn danger" data-archive>${t('a_archive')}</button>` : ''}`;
   }
 
   async function save() {
@@ -381,7 +381,7 @@ function productsView(el) {
       <b>${esc(pick(p, 'name'))}</b><small><bdi>${esc(p.code)}</bdi> · ${formatPrice(p.price_iqd)}</small></button>
     <div class="tile-flags"><button type="button" class="flag" data-flag="in_stock" aria-pressed="${p.in_stock}">${t('a_available')}</button>
       <button type="button" class="flag" data-flag="status" aria-pressed="${p.status === 'active'}">${t('a_visible')}</button></div>
-      <button type="button" class="line-remove" data-reply>${t('a_copy_reply')}</button></article>`;
+      <button type="button" class="link-btn" data-reply>${t('a_copy_reply')}</button></article>`;
 
   function drawList() {
     const found = searchProducts(newestFirst(db.products), filter.query).filter(p => !filter.category || p.category === filter.category);

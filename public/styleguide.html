@@ -4,150 +4,47 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#FBEFD9">
 <title>QStore styleguide</title>
 <script>try{if(localStorage.getItem('qs_lang')==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr'}}catch(e){}</script>
 <link rel="icon" href="/assets/img/logo.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marhey:wght@500..700&family=Readex+Pro:wght@400..600&display=swap">
 <link rel="stylesheet" href="/assets/css/styles.css">
 <style>
-  /* Layout of this preview page only */
-  .sg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-block-end: 20px; }
-  .sg-colors { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-  .sg-color { min-height: 96px; padding: 14px; border-radius: var(--r-sm); border: 1px solid var(--line); line-height: 1.4; }
-  .sg-color b { display: block; font-weight: 600; }
-  .sg-color code { display: block; font: inherit; font-size: .85rem; }
-  .sg-type > * { margin-block-end: 16px; }
-  .sg-big { font-size: clamp(2.75rem, 7vw, 5.75rem); }
+  .sg { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .sg-color { width: 150px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); line-height: 1.5; }
 </style>
 </head>
 <body>
 <header id="site-header"></header>
-<main id="main"></main>
+<main id="main" tabindex="-1"></main>
 <footer id="site-footer"></footer>
-
 <script type="module">
-import { t, pick, getLang, formatPrice, GOVERNORATES } from '/assets/js/i18n.js';
-import { loadCatalog, esc } from '/assets/js/data.js';
+// Every component, drawn with the real functions. Switch the language in the header to check both directions.
+import '/assets/js/cart.js';
+import { stepper, sumRows } from '/assets/js/cart.js';
+import { t, formatPrice } from '/assets/js/i18n.js';
+import { items } from '/assets/js/data.js';
 import * as ui from '/assets/js/ui.js';
 
-const main = document.getElementById('main');
-const L = (ar, en) => (getLang() === 'en' ? en : ar);
-let data;
+const section = (title, body) => `<section class="section"><div class="wrap"><div class="section-head"><h2 class="title">${title}</h2></div>${body}</div></section>`;
+const value = n => getComputedStyle(document.documentElement).getPropertyValue(`--${n}`).trim();
+const color = ([bg, on]) => `<div class="sg-color" dir="ltr" style="background:var(--${bg});color:var(--${on})"><b>${bg}</b><br>${value(bg)}</div>`;
+const LOOK = [['bg', 'ink'], ['bg-2', 'ink'], ['bg-3', 'ink'], ['ink', 'bg-2'], ['ink-2', 'bg-2'], ['muted', 'bg-2'], ['brand', 'bg-2'], ['brand-d', 'bg-2'], ['purple', 'bg-2'], ['pink', 'ink'], ['navy', 'bg-2'],
+  ...['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'].map(c => [`t-${c}`, 'ink'])];
 
-const section = (title, body) => `<section class="section reveal"><div class="wrap"><div class="section-head"><h2 class="title">${title}</h2></div>${body}</div></section>`;
-const cat = p => data.categories.find(c => c.slug === p.category);
-const find = code => data.products.find(p => p.code === code);
-
-function hero() {
-  const s = data.settings, p = find('DLH-001');
-  return `<div class="wrap hero">
-    <div><h1 class="display"><span>${esc(pick(s, 'hero_line1'))}</span><span>${esc(pick(s, 'hero_line2'))}</span></h1>
-      <p class="hero-sub">${esc(pick(s, 'hero_sub'))}</p>
-      <div class="hero-actions">${ui.pill(t('shop_categories'), { attrs: 'data-demo' })}${ui.pill(t('help_choose'), { kind: 'secondary', attrs: 'data-demo' })}</div></div>
-    <div><div class="canvas"><div class="canvas-frame"><i class="cloud cloud-1"></i><i class="cloud cloud-2"></i><i class="cloud cloud-3"></i><img class="canvas-qman" src="${ui.QMAN}" alt="Qman" width="640" height="640"></div>
-      <a class="float-card" style="${ui.tileStyle(cat(p).color)}" href="${ui.productUrl(p)}"><span class="line-photo">${ui.coverImg(p, cat(p), '64px')}</span><span><small>${t('badge_new')}</small><b>${esc(pick(p, 'name'))}</b>${formatPrice(p.price_iqd)}</span></a></div>
-      <div class="dots">${[1, 2, 3, 4].map(n => `<button type="button" aria-label="${t('show_slide', { n })}"${n === 1 ? ' aria-current="true"' : ''}></button>`).join('')}</div></div>
-  </div>`;
-}
-
-function colors() {
-  const rows = [['bg', 'ink'], ['bg-2', 'ink'], ['bg-3', 'ink'], ['ink', 'bg-2'], ['ink-2', 'bg-2'], ['muted', 'bg-2'], ['brand', 'bg-2'], ['brand-d', 'bg-2'], ['brand-soft', 'ink'], ['badge', 'on-badge'],
-    ...['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'].map(c => [`t-${c}`, `on-${c}`])];
-  const value = n => getComputedStyle(document.documentElement).getPropertyValue(`--${n}`).trim();
-  return `<div class="sg-colors">${rows.map(([bg, on]) => `<div class="sg-color" style="background:var(--${bg});color:var(--${on})"><b dir="ltr">${bg}</b><code dir="ltr">${value(bg)}</code></div>`).join('')}</div>`;
-}
-
-const type = () => `<div class="sg-type">
-  <p class="display sg-big">${L('خط العناوين الكبيرة', 'Big headline font')}</p>
-  <p class="title">${L('عنوان قسم: شنو تحب تسوّي اليوم؟', 'Section title: what will you make?')}</p>
-  <p>${L('هذا خط النص العادي. بسيط ومقروء على الموبايل، حتى لو كان السطر طويل شوية ونزل على أكثر من سطر.', 'This is the normal text font. It stays simple and easy to read on a phone, even when a line runs long and wraps.')}</p>
-  <p class="num"><strong>${formatPrice(55000)}</strong> · <bdi>PBN-014</bdi> · ${ui.sizeText('40×50')}</p></div>`;
-
-const stepper = () => `<span class="stepper"><button type="button" aria-label="${t('increase')}" data-step="1">${ui.icon('plus')}</button><output>1</output><button type="button" aria-label="${t('decrease')}" data-step="-1">${ui.icon('minus')}</button></span>`;
-
-const buttons = () => `
-  <div class="sg-row">${ui.pill(t('add_to_cart'), { attrs: 'data-demo' })}${ui.pill(t('ask_whatsapp'), { kind: 'secondary', attrs: 'data-demo' })}</div>
-  <div class="sg-row"><button type="button" class="icon-btn" aria-label="${t('search')}" data-demo>${ui.icon('search')}</button><button type="button" class="add" aria-label="${t('add_to_cart')}" data-demo>${ui.icon('plus')}</button>${stepper()}<a class="text-link" href="#">${t('see_all')}${ui.icon('arrow', 'flip')}</a></div>
-  <div class="chips">${[t('all'), ...(getLang() === 'en' ? ['Kids', 'Animals', 'Nature'] : ['أطفال', 'حيوانات', 'طبيعة'])].map((c, i) => `<button type="button" class="chip" aria-pressed="${i === 0}">${c}</button>`).join('')}</div>`;
-
-const cards = () => `<div class="grid">${['PBN-001', 'WPZ-002', 'GKR-001', 'POM-001', 'DPT-001', 'DST-001'].map(c => ui.productCard(find(c), cat(find(c)))).join('')}
-  ${ui.productCard({ ...find('CLR-002'), in_stock: false }, cat(find('CLR-002')))}${ui.skeletonCards(1)}</div>
-  <p class="note" style="margin-block-start:16px">${L('آخر كارتين: شكل المنتج النافد (إذا فعّلته من الإعدادات) وشكل التحميل.', 'Last two cards: a sold-out product (only if you switch it on in settings) and the loading state.')}</p>`;
-
-/* Cart drawer preview: shows the look of both steps. The real cart is built in Phase 2. */
-const steps = n => `<ol class="steps"><li${n === 1 ? ' aria-current="step"' : ''}>1 · ${t('step_products')}</li><li${n === 2 ? ' aria-current="step"' : ''}>2 · ${t('step_delivery')}</li></ol>`;
-const line = (p, option) => `<div class="line" style="${ui.tileStyle(cat(p).color)}"><div class="line-photo">${ui.coverImg(p, cat(p), '76px')}</div><div>
-  <p class="line-name">${esc(pick(p, 'name'))}</p><p class="card-meta"><bdi>${p.code}</bdi>${option ? ` · ${ui.sizeText(option.label)}` : ''}</p>
-  <p class="num">${formatPrice(option?.price ?? p.price_iqd)}</p><div class="line-row">${stepper()}<button type="button" class="line-remove" data-demo>${t('remove')}</button></div></div></div>`;
-
-function showCart(step = 1, drawer = null) {
-  const one = find('PBN-001'), two = find('WPZ-001');
-  const body = step === 1
-    ? steps(1) + line(one, one.options[1]) + line(two)
-    : `${steps(2)}
-      <label class="field"><span>${t('f_name')}</span><input autocomplete="name"></label>
-      <label class="field"><span>${t('f_phone')}</span><input type="tel" inputmode="tel" value="0770" aria-invalid="true"></label><p class="field-error" style="margin-block:-8px 14px">${t('err_phone')}</p>
-      <label class="field"><span>${t('f_gov')}</span><select>${GOVERNORATES.map(g => `<option>${g[getLang() === 'en' ? 1 : 0]}</option>`).join('')}</select></label>
-      <label class="field"><span>${t('f_area')}</span><input></label>
-      <label class="field"><span>${t('f_notes')} <small>(${t('optional')})</small></span><textarea></textarea></label>`;
-  const total = `<p class="total num"><span>${t('subtotal')}</span><span>${formatPrice(one.options[1].price + two.price_iqd)}</span></p>`;
-  const foot = step === 1
-    ? `${total}<p class="note">${t('delivery_later')}</p>${ui.pill(t('continue_delivery'), { attrs: 'data-go="2"' })}`
-    : `${total}<p class="note">${t('delivery_later')}</p>${ui.pill(t('send_order'), { attrs: 'data-demo' })}<button type="button" class="line-remove" data-go="1">${t('back_products')}</button>`;
-  if (!drawer) {
-    drawer = ui.openDrawer({ title: t('your_cart'), body, foot });
-    drawer.addEventListener('click', e => { const go = e.target.closest('[data-go]'); if (go) showCart(Number(go.dataset.go), drawer); });
-  } else {
-    drawer.querySelector('.drawer-body').innerHTML = body;
-    drawer.querySelector('.drawer-foot').innerHTML = foot;
-    drawer.querySelector('.drawer-body').scrollTop = 0;
-  }
-  drawer.querySelector('.drawer-foot .pill').classList.add('pill-wide');
-}
-
-function render() {
-  if (!data) return;
-  const band = data.categories[2];
-  main.innerHTML = hero() + ui.wave()
-    + `<section class="section reveal"><div class="wrap"><div class="section-head"><h2 class="title">${t('what_today')}</h2></div><div class="arch-row">${data.categories.map(ui.categoryCard).join('')}</div></div></section>`
-    + ui.wave() + section(L('كارتات المنتجات', 'Product cards'), cards())
-    + section(L('الأزرار والفلاتر', 'Buttons and filters'), buttons())
-    + section(L('السلة الجانبية والرسائل', 'Drawer and toast'), `<div class="sg-row">${ui.pill(L('افتح السلة', 'Open the cart'), { attrs: 'data-cart' })}${ui.pill(L('اعرض الرسالة', 'Show the toast'), { kind: 'secondary', attrs: 'data-toast' })}</div>`)
-    + `<section class="band" style="${ui.tileStyle(band.color)}"><div class="wrap section"><p>${t('section_of', { n: '03', total: 12 })}</p><h2 class="title">${esc(pick(band, 'name'))}</h2><p>${esc(pick(band, 'blurb'))}</p></div></section><div style="${ui.tileStyle(band.color)};color:var(--tile)">${ui.waveEdge()}</div>`
-    + section(L('الخطوط', 'Fonts'), type()) + section(L('الألوان', 'Colors'), colors());
-  ui.initReveal(main);
-}
-
-// Links lead to pages that don't exist until Phase 2, so this page stops them.
-const later = () => ui.toast(L('هذا الزر يشتغل بالمرحلة الثانية', 'This works from Phase 2'));
-document.addEventListener('click', e => {
-  const step = e.target.closest('[data-step]');
-  if (step) { const o = step.parentElement.querySelector('output'); o.textContent = Math.max(1, Number(o.textContent) + Number(step.dataset.step)); return; }
-  const chip = e.target.closest('.chip');
-  if (chip) { chip.parentElement.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === chip)); return; }
-  if (e.target.closest('[data-cart]')) return showCart();
-  if (e.target.closest('[data-toast], [data-add]')) return ui.toast(t('added'));
-  const link = e.target.closest('a:not([target])');
-  if (link) { e.preventDefault(); later(); } else if (e.target.closest('[data-demo]')) later();
+ui.startPage((main, { products, categories }) => {
+  const c = categories[0];
+  main.innerHTML = section('Colors', `<div class="sg">${LOOK.map(color).join('')}</div>`)
+    + section('Type', `<p class="display" style="font-size:2.6rem">وقت إلك، وشي حلو</p><p class="title">Marhey: ${t('what_today')}</p><p>Readex Pro: ${t('how_1_text')}</p><p class="note">${t('save_note')}</p><p class="price"><strong>${formatPrice(18000)}</strong></p>`)
+    + section('Buttons', `<div class="sg">${ui.pill(t('add_to_cart'))}${ui.pill(t('ask_whatsapp'), { kind: 'secondary' })}${ui.pill(t('add_to_cart'), { attrs: 'disabled' })}<button type="button" class="text-link">${t('see_all')}${ui.icon('arrow', 'flip')}</button><button type="button" class="link-btn">${t('remove')}</button>${stepper(2)}
+        <button type="button" class="chip" aria-pressed="true">${t('all')}</button><button type="button" class="chip" aria-pressed="false">40×50</button><button type="button" class="icon-btn" aria-label="${t('search')}">${ui.icon('search')}</button></div>`)
+    + section('Categories', `<div class="cats">${categories.map(ui.categoryTile).join('')}</div>`)
+    + section('Cards', ui.productGrid(products.slice(0, 4)) + ui.skeletonCards(2))
+    + section('Forms', `<div class="field"><label for="sg1">${t('f_name')}</label><input id="sg1"></div><div class="field"><label for="sg2">${t('f_phone')}</label><input id="sg2" aria-invalid="true"><p class="field-error">${t('err_phone')}</p></div><label class="tick"><input type="checkbox" checked>${t('is_gift')}</label>`)
+    + section('Messages', `<div class="notice">${t('err_whatsapp_no_phone')}</div><p class="hint">${ui.icon('plus')}${t('free_left_pieces')}</p><p class="safety"><b>${t('safety')}:</b> قطع صغيرة، خطر اختناق.</p><p class="after">${ui.pill('Toast', { attrs: 'data-toast' })}</p>${ui.emptyState(t('cart_empty'), ui.pill(t('shop_categories')), true)}`)
+    + section('Sums', `<dl class="sum box">${sumRows({ products: 36000, discount: 3000, delivery: 5000, gift: 2000, total: 40000 }, 'بغداد')}</dl>`)
+    + section('Steps', ui.stepList(items(c?.steps_ar)));
+  main.querySelector('[data-toast]').onclick = () => ui.toast(t('added'));
 });
-document.addEventListener('qs:cart', () => data && showCart());
-document.addEventListener('qs:search', later);
-document.addEventListener('qs:lang', render);
-
-ui.mountShell();
-ui.setCartCount(2);
-main.innerHTML = `<div class="wrap section"><div class="grid">${ui.skeletonCards(4)}</div></div>`;
-try {
-  data = await loadCatalog();
-  ui.setCatalog(data);
-  render();
-} catch (err) {
-  console.error(err);
-  main.innerHTML = `<p class="wrap section">${t('load_error')}</p>`;
-}
 </script>
 </body>
 </html>
