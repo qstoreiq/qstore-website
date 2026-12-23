@@ -6,9 +6,9 @@ export const isPreview = !APPS_SCRIPT_URL;
 const CACHE_KEY = 'qs_catalog';
 const wantFresh = new URLSearchParams(location.search).get('fresh') === '1';
 
-async function getJson(url) {
+async function getJson(url, seconds = 25) {
   const stop = new AbortController();
-  const timer = setTimeout(() => stop.abort(), 25000);
+  const timer = setTimeout(() => stop.abort(), seconds * 1000);
   try {
     const res = await fetch(url, { signal: stop.signal });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -16,9 +16,16 @@ async function getJson(url) {
   } finally { clearTimeout(timer); }
 }
 
+/** Our own server answers at once. If it can't, ask Google directly. */
 async function fetchLive() {
-  const data = await getJson(`${APPS_SCRIPT_URL}?action=catalog${wantFresh ? '&fresh=1' : ''}`);
-  if (!data.ok) throw new Error(data.error || 'Bad answer');
+  let data;
+  try {
+    data = await getJson(`/api/catalog${wantFresh ? '?fresh=1' : ''}`, 12);
+    if (!data.ok) throw new Error(data.error);
+  } catch {
+    data = await getJson(`${APPS_SCRIPT_URL}?action=catalog&all=1`);
+    if (!data.ok) throw new Error(data.error || 'Bad answer');
+  }
   try { localStorage.setItem(CACHE_KEY, JSON.stringify({ url: APPS_SCRIPT_URL, data })); } catch { /* private mode or full */ }
   return data;
 }
@@ -31,14 +38,14 @@ function readCache() {
 }
 
 async function loadSample() {
-  const data = await getJson(new URL('../../data/sample-catalog.json', import.meta.url));
-  const showSoldOut = data.settings.show_sold_out === true;
-  data.products = data.products.filter(p => p.in_stock !== false || showSoldOut);
-  return data;
+  return forLists(await getJson(new URL('../../data/sample-catalog.json', import.meta.url)));
 }
 
+/** Sold-out products stay out of every list unless the owner shows them. A direct link still finds them in `all`. */
+const forLists = data => ({ ...data, all: data.products, products: data.products.filter(p => p.in_stock !== false || data.settings.show_sold_out === true) });
+
 /**
- * → {version, settings, categories, products}. Only products customers may see.
+ * → {version, settings, categories, products, all, reviews}. products = what lists may show.
  * Returning visitors get the saved copy at once; onUpdate(data) is called if the site changed meanwhile.
  * network: true waits for the newest data. isEnough(data) can reject a saved copy (e.g. product not in it yet).
  */
@@ -46,18 +53,18 @@ export async function loadCatalog({ onUpdate, network = false, isEnough = () => 
   if (isPreview) return loadSample();
   const saved = wantFresh || network ? null : readCache();
   if (saved && isEnough(saved)) {
-    fetchLive().then(data => { if (data.version !== saved.version) onUpdate?.(data); }).catch(() => { /* offline: keep the saved copy */ });
-    return saved;
+    fetchLive().then(data => { if (data.version !== saved.version) onUpdate?.(forLists(data)); }).catch(() => { /* offline: keep the saved copy */ });
+    return forLists(saved);
   }
-  try { return await fetchLive(); } catch (err) {
-    if (saved) return saved;
+  try { return forLists(await fetchLive()); } catch (err) {
+    if (saved) return forLists(saved);
     throw err;
   }
 }
 
 /* ---------- Images: the only place image URLs are built ---------- */
 
-const isUrl = s => /^(https?:|data:|assets\/)/.test(s);
+const isUrl = s => /^(https?:|data:|\/)/.test(s);
 
 /** Drive file ID or full URL → image URL at the given width. */
 export function img(idOrUrl, width) {

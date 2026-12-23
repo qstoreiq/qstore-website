@@ -13,12 +13,22 @@ const TOKEN_DAYS = 30;
 const HEADERS = {
   Products: ['code', 'category', 'name_ar', 'name_en', 'price_iqd', 'old_price_iqd', 'options', 'in_stock', 'status', 'badge',
     'featured', 'sort', 'photos', 'short_ar', 'short_en', 'desc_ar', 'desc_en', 'size', 'pieces', 'difficulty', 'age', 'time',
-    'contents_ar', 'contents_en', 'tags', 'created_at', 'updated_at'],
-  Categories: ['slug', 'name_ar', 'name_en', 'blurb_ar', 'blurb_en', 'color', 'photo', 'prefix', 'sort', 'visible'],
+    'contents_ar', 'contents_en', 'tags', 'created_at', 'updated_at', 'photo_tags', 'safety_ar', 'safety_en'],
+  // Products inherit difficulty, time, age, contents, steps, questions, safety and extra photos from their category.
+  Categories: ['slug', 'name_ar', 'name_en', 'blurb_ar', 'blurb_en', 'color', 'photo', 'prefix', 'sort', 'visible',
+    'who', 'mood', 'difficulty', 'time', 'age', 'contents_ar', 'contents_en', 'not_included_ar', 'not_included_en', 'steps_ar', 'steps_en',
+    'faq_ar', 'faq_en', 'safety_ar', 'safety_en', 'photo_box', 'photo_size', 'photo_close', 'video_url', 'addons'],
   Settings: ['key', 'value', 'note'],
+  Reviews: ['id', 'created_at', 'name', 'gov', 'text_ar', 'text_en', 'stars', 'photo', 'code', 'category', 'consent', 'visible', 'sort'],
+  // Orders and Searches hold customers' data: they never go into the public catalog.
+  Orders: ['order_no', 'created_at', 'status', 'name', 'phone', 'gov', 'area', 'notes', 'gift', 'gift_note', 'items', 'codes', 'pieces',
+    'products_total', 'discount', 'delivery', 'gift_fee', 'total', 'lang', 'source', 'campaign', 'updated_at'],
+  Searches: ['day', 'term', 'count'],
 };
-const NUMBERS = ['price_iqd', 'old_price_iqd', 'sort'];
-const BOOLEANS = ['in_stock', 'featured', 'visible'];
+const NUMBERS = ['price_iqd', 'old_price_iqd', 'sort', 'stars', 'products_total', 'discount', 'delivery', 'gift_fee', 'total', 'count'];
+const BOOLEANS = ['in_stock', 'featured', 'visible', 'consent', 'gift'];
+const ORDER_STATUS = ['new', 'confirmed', 'shipped', 'delivered', 'returned', 'cancelled'];
+const ORDERS_SHOWN = 300;
 const CHOICES = {
   status: ['active', 'hidden', 'archived'],
   badge: ['new', 'best', 'offer'],
@@ -41,6 +51,71 @@ const SEED_CATEGORIES = [
   ["water-beads", "الخرز المائي", "Water Beads", "رشّة ماي والخرز يلزگ ببعضه", "A splash of water and the beads stick", "teal", "WBD"],
   ["giiker", "ألعاب Giiker", "Giiker Games", "ألعاب ذكية تحرّك المخ", "Smart games that wake up your brain", "sky", "GKR"],
 ];
+// Added switched off, so an empty category doesn't show. Switch each one on when it has products.
+const NEW_CATEGORIES = [
+  ["stands", "ستاندات اللوحات", "Stands for Paintings", "ستاند يشيل لوحتك ويخليها تبين", "A stand to show off your painting", "sage", "STD"],
+  ["supplies", "ألوان وأقلام", "Paints and Markers", "ألوان وأقلام للرسم والتلوين", "Paints and markers for drawing and coloring", "pink", "SUP"],
+  ["kids-sheets", "كارتات وأوراق عمل للأطفال", "Children's Cards and Worksheets", "كارتات وأوراق عمل للصغار", "Cards and worksheets for little ones", "mustard", "KDS"],
+];
+const SMALL_PARTS = ["قطع صغيرة، خطر اختناق. مو للأطفال الأقل من 3 سنين.", "Small parts, choking hazard. Not for children under 3."];
+// Start values per category. setup() fills only empty cells. Lists use | between items.
+const CATEGORY_START = {
+  "paint-by-numbers": { who: "me, gift", mood: "calm",
+    steps_ar: "اختار رقم وافتح لونه | لوّن كل المساحات اللي بيها نفس الرقم | خلّيها تنشف وعلّقها",
+    steps_en: "Pick a number and open its paint | Fill every area with that number | Let it dry and hang it up",
+    contents_ar: "قماش كانفاس مرقّم على إطار خشب | ألوان أكرلك | فرش للتلوين", contents_en: "Numbered canvas on a wooden frame | Acrylic paints | Brushes",
+    not_included_ar: "الستاند", not_included_en: "the stand" },
+  "diamond-painting": { who: "me, gift", mood: "sparkle, calm",
+    steps_ar: "افتح جزء صغير من الغلاف | القط الحبّة بالقلم | حطّها على رمزها",
+    steps_en: "Peel back a small part of the cover | Pick up a gem with the pen | Place it on its symbol",
+    contents_ar: "لوحة على إطار خشب | خرز مربع | أدوات العمل", contents_en: "Canvas on a wooden frame | Square gems | Tools",
+    not_included_ar: "الستاند", not_included_en: "the stand", safety_ar: SMALL_PARTS[0], safety_en: SMALL_PARTS[1] },
+  "diamond-stickers": { who: "me, kid", mood: "sparkle",
+    steps_ar: "اختار الملصق | رصّع الحبّات على الرموز | ألصقه وين ما تحب", steps_en: "Choose a sticker | Set the gems on the symbols | Stick it wherever you like",
+    safety_ar: SMALL_PARTS[0], safety_en: SMALL_PARTS[1] },
+  "wooden-puzzles": { who: "me, gift, together", mood: "build",
+    steps_ar: "افرش القطع وشوف أشكالها | ابدي بالحواف | ركّبها لآخر قطعة", steps_en: "Spread out the pieces and look at their shapes | Start with the edges | Fit them to the last piece",
+    safety_ar: SMALL_PARTS[0], safety_en: SMALL_PARTS[1] },
+  "doll-houses": { who: "me, gift", mood: "build",
+    steps_ar: "رتّب القطع حسب الدليل | ركّب غرفة غرفة | كمّل التفاصيل الصغيرة", steps_en: "Sort the parts with the guide | Build it room by room | Finish the small details",
+    contents_ar: "قطع البيت | إنارة LED | صندوق موسيقى | غطاء ضد الغبار", contents_en: "House parts | LED lights | Music box | Dust cover",
+    safety_ar: SMALL_PARTS[0], safety_en: SMALL_PARTS[1] },
+  "embroidery": { who: "me, gift", mood: "thread",
+    steps_ar: "ثبّت القماش بالطارة | امشي على الرسمة بالغرزة | علّقها بطارتها", steps_en: "Fix the fabric in the hoop | Stitch along the drawing | Hang it in its hoop" },
+  "sewing-books": { who: "me, together", mood: "thread",
+    steps_ar: "اختار الصفحة | خيّط القطع ويا الدليل | كمّل كتابك صفحة صفحة", steps_en: "Choose a page | Sew the pieces with the guide | Finish your book page by page" },
+  "coloring-books": { who: "me, kid, together", mood: "calm",
+    steps_ar: "اختار صفحة | لوّن ويا الأرقام | اقلب للصفحة الجاية", steps_en: "Choose a page | Color by the numbers | Turn to the next page" },
+  "pom-pom": { who: "me, kid, together", mood: "calm",
+    steps_ar: "اختار الكرة حسب لونها | ثبّتها بمكانها | كمّل الشكل", steps_en: "Choose a ball by its color | Fix it in its place | Complete the shape",
+    contents_ar: "لوحة بإطار خشب | كرات بوم بوم | صمغ | ملقط", contents_en: "Board with a wooden frame | Pom-poms | Glue | Tweezers",
+    safety_ar: SMALL_PARTS[0], safety_en: SMALL_PARTS[1] },
+  "heat-beads": { who: "kid, together", mood: "build",
+    steps_ar: "صفّ الخرز على القاعدة | غطّيه بالورق واكويه | خلّيه يبرد وشيله", steps_en: "Place the beads on the base | Cover with the paper and iron it | Let it cool and lift it off",
+    safety_ar: SMALL_PARTS[0] + " الكوي يسويه شخص كبير.", safety_en: SMALL_PARTS[1] + " An adult does the ironing." },
+  "water-beads": { who: "kid, together", mood: "build",
+    steps_ar: "رتّب الخرز على القالب | رشّه بالماي وانتظر 30 إلى 45 دقيقة | شيل الشكل بالأداة", steps_en: "Arrange the beads on the mold | Spray with water and wait 30 to 45 minutes | Lift the shape off with the tool",
+    contents_ar: "خرز بكل الألوان | قوالب ونماذج | بخاخ ماي | أداة لرفع الشكل", contents_en: "Beads in every color | Molds and patterns | Water spray | Lifting tool",
+    safety_ar: SMALL_PARTS[0], safety_en: SMALL_PARTS[1] },
+  "giiker": { who: "kid, together, gift", mood: "build" },
+};
+
+// The owner's own start values (phone, delivery prices…). Empty here because this repo is public:
+// the private copy that gets pasted into Google has them filled in. setup() never replaces a value that is already there.
+const OWNER_VALUES = {};
+
+// Default texts of the first version → new ones. setup() replaces a text only if the owner never changed it.
+const NEW_TEXTS = {
+  hero_line1_ar: "وقت إلك، وشي حلو", hero_line2_ar: "من صنع إيدك.", hero_line1_en: "Time for yourself,", hero_line2_en: "and something lovely you made.",
+  hero_sub_ar: "رسم بالأرقام، ألماس، بازل خشبي وتطريز. عدّة كاملة توصلك للبيت، وما تحتاج أي خبرة.",
+  hero_sub_en: "Paint by numbers, diamond art, wooden puzzles and embroidery. A full kit comes to your door. No experience needed.",
+  trust_1_title_ar: "تأكد قبل ما تدفع", trust_1_title_en: "Check before you pay",
+  trust_1_text_ar: "افتح الطلب يم المندوب، وإذا بيه خلل رجّعه وياه.", trust_1_text_en: "Open it with the courier there. If something's wrong, send it back with them.",
+  trust_2_title_ar: "الدفع عند الاستلام", trust_2_title_en: "Cash on delivery", trust_2_text_ar: "تدفع من يوصلك الطلب.", trust_2_text_en: "Pay when it arrives.",
+  trust_3_title_ar: "لكل المحافظات", trust_3_title_en: "Every governorate",
+  trust_3_text_ar: "وسعر التوصيل مكتوب قبل ما تطلب.", trust_3_text_en: "You see the delivery price before you order.",
+};
+
 // key, value, note
 const SEED_SETTINGS = [
   ["whatsapp_number", "", "رقم الواتساب بصيغة 9647XXXXXXXXX"],
@@ -77,6 +152,35 @@ const SEED_SETTINGS = [
   ["trust_3_text_ar", "محتار؟ راسلنا ونساعدك تختار", ""],
   ["trust_3_text_en", "Not sure? Message us and we'll help you pick", ""],
   ["show_sold_out", "FALSE", "TRUE = المنتج النافد يظهر رمادي، FALSE = يختفي"],
+  // Added with the store upgrade. Empty = the feature is hidden.
+  ["announce_ar", "", "سطر واحد فوق الموقع"],
+  ["announce_en", "", ""],
+  ["hero_photo", "", "صورة بدل اللوحة بالصفحة الرئيسية"],
+  ["trust_4_title_ar", "متجر معروف", ""],
+  ["trust_4_title_en", "A shop people know", ""],
+  ["trust_4_text_ar", "حسابنا موثّق بإنستغرام ويتابعه أكثر من 31 ألف.", ""],
+  ["trust_4_text_en", "Our Instagram is verified, with over 31,000 followers.", ""],
+  ["return_phone", "", "رقم الاسترجاع 07XXXXXXXXX"],
+  ["parcel_check", "", "all أو nineveh أو outside"],
+  ["delivery_fees", "", "مثال: نينوى=3000; *=5000 (النجمة = باقي المحافظات)"],
+  ["delivery_days", "", "مثال: نينوى=1-2; *=2-4"],
+  ["offer_type", "", "third_free أو percent أو tiers أو فارغ"],
+  ["offer_value", "", "percent: 20 · tiers: 3=3000; 4=6000 · third_free: فارغ أو 1"],
+  ["offer_categories", "", "أقسام العرض، بينها فارزة. فارغ = كل المنتجات"],
+  ["offer_ends", "", "مثال: 2027-01-31"],
+  ["free_delivery_pieces", "", "مثال: 2"],
+  ["free_delivery_from", "", "مثال: 50000"],
+  ["how_video_url", "", "رابط ريل من صفحتنا"],
+  ["price_bands", "15000, 25000", "حدود الأسعار للهدايا والأسئلة"],
+  ["gift_on", "TRUE", "TRUE = يظهر خيار الهدية"],
+  ["gift_wrap_price", "", "سعر التغليف، فارغ = بدون تغليف"],
+  ["custom_on", "FALSE", "TRUE = تظهر صفحة صورتك لوحة"],
+  ["custom_prices", "", "مثال: 40×50=45000; 60×75=65000"],
+  ["custom_days", "", "مثال: 50"],
+  ["story_ar", "العالم مليان أشياء جاهزة، وإحنا نحب الشي اللي تسويه بإيدك. بدينا بفكرة صغيرة عند عائلة من الموصل، وكبرت ويانا.", ""],
+  ["story_en", "The world is full of ready-made things. We love the ones you make yourself. We started as a small idea in a family from Mosul, and it grew with us.", ""],
+  ["meta_pixel_id", "", ""],
+  ["licence_no", "", ""],
 ];
 
 /* ==================== Setup (run once; safe to run again) ==================== */
@@ -86,6 +190,11 @@ function setup() {
   if (!book || book.getName().trim() !== SHEET_NAME) {
     throw new Error('Stopped: this script must live in a Google Sheet named exactly "' + SHEET_NAME + '". Nothing was changed.');
   }
+  // 1. A dated copy first, so nothing can be lost. It is private to you, like the Sheet.
+  const copyName = SHEET_NAME + ' backup ' + Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH-mm');
+  if (book.getSheetByName('Products')) { book.copy(copyName); Logger.log('Backup made: "' + copyName + '"'); }
+
+  // 2. Missing tabs, columns, categories and settings. Nothing is renamed or removed.
   book.setSpreadsheetTimeZone(TIMEZONE);
   Object.keys(HEADERS).forEach(name => createTab_(book, name));
 
@@ -94,11 +203,24 @@ function setup() {
       slug: c[0], name_ar: c[1], name_en: c[2], blurb_ar: c[3], blurb_en: c[4], color: c[5], prefix: c[6], sort: i + 1, visible: true,
     })));
   }
+  addNewCategories_();
   const have = readTable_('Settings').rows.map(r => r.key);
   const missing = SEED_SETTINGS.filter(s => have.indexOf(s[0]) < 0);
   if (missing.length) appendRows_('Settings', missing.map(s => ({ key: s[0], value: s[1], note: s[2] })));
 
+  // 3. The key that lets only our own site save orders.
   const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('ORDER_KEY')) props.setProperty('ORDER_KEY', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+
+  // 4. The owner's values go into empty cells only; old default texts are replaced only if they were never changed.
+  const t = readTable_('Settings'), old = {};
+  SEED_SETTINGS.forEach(s => { old[s[0]] = s[1]; });
+  t.rows.forEach(r => {
+    const now = String(r.value == null ? '' : r.value).trim();
+    if (OWNER_VALUES[r.key] && !now) updateRow_(t, r._row, { value: OWNER_VALUES[r.key] });
+    else if (NEW_TEXTS[r.key] && now === old[r.key]) updateRow_(t, r._row, { value: NEW_TEXTS[r.key] });
+  });
+
   if (!props.getProperty('PHOTOS_FOLDER_ID')) {
     props.setProperty('PHOTOS_FOLDER_ID', DriveApp.createFolder('QStore Website Photos').getId());
   }
@@ -107,9 +229,24 @@ function setup() {
   }
   bumpVersion_();
   Logger.log('Setup finished.');
+  Logger.log('ORDER_KEY (paste it only where the steps say): ' + props.getProperty('ORDER_KEY'));
   Logger.log(props.getProperty('ADMIN_PASSWORD')
     ? 'ADMIN_PASSWORD is set. Next: Deploy > New deployment.'
     : 'NEXT STEP: Project Settings (gear) > Script properties > add ADMIN_PASSWORD.');
+}
+
+function addNewCategories_() {
+  const slugs = readTable_('Categories').rows.map(r => r.slug);
+  const fresh = NEW_CATEGORIES.filter(c => slugs.indexOf(c[0]) < 0);
+  if (fresh.length) appendRows_('Categories', fresh.map((c, i) => ({
+    slug: c[0], name_ar: c[1], name_en: c[2], blurb_ar: c[3], blurb_en: c[4], color: c[5], prefix: c[6], sort: slugs.length + i + 1, visible: false,
+  })));
+  const t = readTable_('Categories');
+  t.rows.forEach(r => {
+    const start = CATEGORY_START[r.slug], changes = {};
+    Object.keys(start || {}).forEach(h => { if (String(r[h] == null ? '' : r[h]).trim() === '') changes[h] = start[h]; });
+    updateRow_(t, r._row, changes);
+  });
 }
 
 function createTab_(book, name) {
@@ -132,8 +269,9 @@ function createTab_(book, name) {
     const column = sheet.getRange(2, i + 1, rows, 1);
     // Plain text stops Sheets from turning "2-3" into a date.
     if (NUMBERS.indexOf(header) < 0 && BOOLEANS.indexOf(header) < 0) column.setNumberFormat('@');
-    if (CHOICES[header]) column.setDataValidation(listRule_(CHOICES[header]));
-    if (name === 'Products' && header === 'category') column.setDataValidation(listRule_(SEED_CATEGORIES.map(c => c[0])));
+    const choices = name === 'Orders' && header === 'status' ? ORDER_STATUS : CHOICES[header];
+    if (choices) column.setDataValidation(listRule_(choices));
+    if (name === 'Products' && header === 'category') column.setDataValidation(listRule_(SEED_CATEGORIES.concat(NEW_CATEGORIES).map(c => c[0])));
   });
 }
 
@@ -148,7 +286,7 @@ function doGet(e) {
   return respond_(() => {
     const p = (e && e.parameter) || {};
     if (p.action !== 'catalog') throw apiError_('bad_action', 'طلب غير معروف');
-    return catalogJson_(p.fresh === '1');
+    return catalogJson_(p.fresh === '1', p.all === '1');
   });
 }
 
@@ -156,6 +294,7 @@ function doPost(e) {
   return respond_(() => {
     const body = JSON.parse(e.postData.contents);
     if (body.action === 'login') return login_(body);
+    if (LOGS[body.action]) return log_(body);
     checkToken_(body.token);
     if (body.action === 'adminList') return adminList_(body);
     if (body.action === 'uploadPhoto') return uploadPhoto_(body);
@@ -167,7 +306,7 @@ function doPost(e) {
     try {
       const result = write(body);
       SpreadsheetApp.flush();
-      bumpVersion_();
+      if (body.action !== 'setOrderStatus') bumpVersion_(); // orders are not part of the catalog
       return result;
     } finally {
       lock.releaseLock();
@@ -201,9 +340,10 @@ function bumpVersion_() {
 }
 
 // The cache key contains the version, so every write makes the old cache unreachable.
-function catalogJson_(fresh) {
+// all=1 is the new site: it also gets sold-out products (marked in_stock: false) and customers' photos.
+function catalogJson_(fresh, all) {
   const version = PropertiesService.getScriptProperties().getProperty('VERSION') || '0';
-  const cache = CacheService.getScriptCache(), key = 'catalog:' + version + ':';
+  const cache = CacheService.getScriptCache(), key = 'catalog:' + (all ? 'all:' : '') + version + ':';
   if (!fresh) {
     const count = Number(cache.get(key + 'n'));
     if (count) {
@@ -211,7 +351,7 @@ function catalogJson_(fresh) {
       if (keys.every(k => parts[k] != null)) return keys.map(k => parts[k]).join('');
     }
   }
-  const json = JSON.stringify(buildCatalog_(version));
+  const json = JSON.stringify(buildCatalog_(version, all));
   const chunks = {};
   let n = 0;
   for (let i = 0; i < json.length; i += CHUNK) chunks[key + n++] = json.slice(i, i + CHUNK);
@@ -220,15 +360,22 @@ function catalogJson_(fresh) {
   return json;
 }
 
-function buildCatalog_(version) {
+function buildCatalog_(version, all) {
   const settings = settings_();
+  // The old site reads the plain catalog until the switch: it keeps its old texts.
+  if (!all) SEED_SETTINGS.forEach(s => { if (NEW_TEXTS[s[0]] && settings[s[0]] === NEW_TEXTS[s[0]]) settings[s[0]] = s[1]; });
   const categories = sortedCategories_().filter(c => c.visible);
   const visible = categories.map(c => c.slug);
   const products = readTable_('Products').rows.map(product_)
-    .filter(p => p.status === 'active' && visible.indexOf(p.category) >= 0 && p.price_iqd > 0 && (p.in_stock || settings.show_sold_out))
+    .filter(p => p.status === 'active' && visible.indexOf(p.category) >= 0 && p.price_iqd > 0 && (all || p.in_stock || settings.show_sold_out))
     .sort(byOrder_)
     .map(p => { delete p.status; delete p.sort; delete p.updated_at; return compact_(p); });
-  return { ok: true, version: version, settings: compact_(settings), categories: categories.map(c => { delete c.visible; return compact_(c); }), products: products };
+  const out = { ok: true, version: version, settings: compact_(settings), categories: categories.map(c => { delete c.visible; return compact_(c); }), products: products };
+  if (all) {
+    out.reviews = readTable_('Reviews').rows.map(review_).filter(r => r.consent && r.visible).sort(byOrder_)
+      .map(r => { delete r.consent; delete r.visible; delete r.sort; return compact_(r); });
+  }
+  return out;
 }
 
 /** Drops empty values. in_stock stays, because false means something there. */
@@ -277,9 +424,32 @@ function product_(row) {
   p.options = parseOptions_(p.options);
   p.photos = split_(p.photos);
   p.tags = split_(p.tags);
+  p.photo_tags = String(p.photo_tags || '').split(',').map(x => x.trim());
+  while (p.photo_tags.length && !p.photo_tags[p.photo_tags.length - 1]) p.photo_tags.pop();
+  p.size = tidySize_(p.size);
+  p.options.forEach(o => { o.label = tidySize_(o.label); });
   p.status = p.status || 'hidden';
   return p;
 }
+
+/** "50*40", "40x50" and "40 × 50" all become "40×50", smaller number first. */
+function tidySize_(v) {
+  return String(v == null ? '' : v).replace(/\d+(?:\.\d+)?(?:\s*[x×X*]\s*\d+(?:\.\d+)?)+/g, m => {
+    const n = m.split(/\s*[x×X*]\s*/);
+    return (n.length === 2 ? n.sort((a, b) => a - b) : n).join('×');
+  });
+}
+
+function plain_(name, row) {
+  const o = {};
+  HEADERS[name].forEach(h => {
+    const v = row[h];
+    o[h] = BOOLEANS.indexOf(h) >= 0 ? isTrue_(v) : NUMBERS.indexOf(h) >= 0 ? number_(v)
+      : v instanceof Date ? Utilities.formatDate(v, TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX") : String(v == null ? '' : v).trim();
+  });
+  return o;
+}
+const review_ = row => plain_('Reviews', row);
 
 function category_(row) {
   const c = {};
@@ -328,7 +498,10 @@ function cell_(header, v) {
       .filter(o => o.label && o.price > 0).map(o => o.label + '=' + o.price).join('; ');
   } else if (header === 'photos' || header === 'tags') {
     v = split_(v).join(', ');
+  } else if (header === 'photo_tags' && Array.isArray(v)) {
+    v = v.join(','); // empty places matter: one label per photo
   }
+  if (header === 'size' || header === 'options') v = tidySize_(v);
   v = String(v == null ? '' : v).trim();
   return v.charAt(0) === '=' ? "'" + v : v;
 }
@@ -389,8 +562,82 @@ function checkToken_(token) {
 
 function adminList_(body) {
   const products = readTable_('Products').rows.map(product_).filter(p => body.includeArchived || p.status !== 'archived').sort(byOrder_);
-  return { products: products, categories: sortedCategories_(), settings: settings_() };
+  const orders = readTable_('Orders').rows.map(r => plain_('Orders', r));
+  return {
+    products: products, categories: sortedCategories_(), settings: settings_(),
+    reviews: readTable_('Reviews').rows.map(review_),
+    orders: orders.slice(-ORDERS_SHOWN).reverse(), numbers: numbers_(orders),
+  };
 }
+
+/** This week beside last week (weeks of 7 days, ending now). Money counts orders that were not returned or cancelled. */
+function numbers_(orders) {
+  const day = 86400000, now = Date.now(), at = o => new Date(o.created_at).getTime();
+  const count = (list, key) => {
+    const c = {};
+    list.forEach(x => { const k = key(x); if (k) c[k] = (c[k] || 0) + 1; });
+    return Object.keys(c).map(k => [k, c[k]]).sort((a, b) => b[1] - a[1]);
+  };
+  const week = (from, to) => {
+    const list = orders.filter(o => at(o) >= from && at(o) < to), kept = list.filter(o => ['returned', 'cancelled'].indexOf(o.status) < 0);
+    const value = kept.reduce((n, o) => n + (Number(o.total) || 0), 0), pieces = {};
+    kept.forEach(o => split_(o.codes).forEach(x => { const m = x.match(/^(.+?)(?:x(\d+))?$/); pieces[m[1]] = (pieces[m[1]] || 0) + Number(m[2] || 1); }));
+    return {
+      orders: list.length, value: value, average: kept.length ? Math.round(value / kept.length) : 0,
+      delivered: list.filter(o => o.status === 'delivered').length, returned: list.filter(o => o.status === 'returned').length,
+      products: Object.keys(pieces).map(k => [k, pieces[k]]).sort((a, b) => b[1] - a[1]).slice(0, 10),
+      govs: count(list, o => o.gov), sources: count(list, o => o.source || 'direct'),
+    };
+  };
+  const terms = {}, limit = Utilities.formatDate(new Date(now - 30 * day), TIMEZONE, 'yyyy-MM-dd');
+  readTable_('Searches').rows.forEach(r => { if (dayText_(r.day) >= limit) terms[r.term] = (terms[r.term] || 0) + (Number(r.count) || 0); });
+  return {
+    week: week(now - 7 * day, now + day), last: week(now - 14 * day, now - 7 * day),
+    searches: Object.keys(terms).map(k => [k, terms[k]]).sort((a, b) => b[1] - a[1]).slice(0, 20),
+  };
+}
+const dayText_ = v => (v instanceof Date ? Utilities.formatDate(v, TIMEZONE, 'yyyy-MM-dd') : String(v || '').slice(0, 10));
+
+/* ==================== Orders and searches (sent by our own site only) ==================== */
+
+const text_ = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0009\u000B-\u001F]/g, ' ').trim().slice(0, max);
+const amount_ = v => Math.min(1e9, Math.max(0, Math.round(Number(v) || 0)));
+
+function log_(body) {
+  const key = PropertiesService.getScriptProperties().getProperty('ORDER_KEY');
+  if (!key || String(body.key || '') !== key) throw apiError_('auth', 'مفتاح الطلبات غلط');
+  const lock = LockService.getScriptLock();
+  try { lock.waitLock(25000); } catch (err) { throw apiError_('busy', 'الشيت مشغول هسه، جرّب بعد ثواني'); }
+  try { return LOGS[body.action](body); } finally { lock.releaseLock(); }
+}
+
+const LOGS = {
+  /** Same number and phone again = the same order, so its row is updated. */
+  logOrder(body) {
+    const o = body.order || {}, no = text_(o.order_no, 20), phone = text_(o.phone, 11);
+    if (!/^QS-\d{6}-\d{4}$/.test(no) || !/^07\d{9}$/.test(phone) || !text_(o.name, 80)) throw apiError_('bad_order', 'الطلب ناقص');
+    const row = {
+      name: text_(o.name, 80), gov: text_(o.gov, 30), area: text_(o.area, 200), notes: text_(o.notes, 500),
+      gift: o.gift === true, gift_note: text_(o.gift_note, 150), items: text_(o.items, 4000), codes: text_(o.codes, 1500), pieces: String(amount_(o.pieces)),
+      products_total: amount_(o.products_total), discount: amount_(o.discount), delivery: o.delivery === '' || o.delivery == null ? '' : amount_(o.delivery),
+      gift_fee: amount_(o.gift_fee), total: amount_(o.total), lang: o.lang === 'en' ? 'en' : 'ar',
+      source: text_(o.source, 60), campaign: text_(o.campaign, 60), updated_at: now_(),
+    };
+    const t = readTable_('Orders'), same = t.rows.filter(r => r.order_no === no && String(r.phone).trim() === phone)[0];
+    if (same) updateRow_(t, same._row, row);
+    else appendRows_('Orders', [Object.assign({ order_no: no, phone: phone, status: 'new', created_at: now_() }, row)]);
+    return { order_no: no };
+  },
+
+  logSearch(body) {
+    const term = text_(body.term, 40).toLowerCase(), day = now_().slice(0, 10);
+    if (term.length < 3) throw apiError_('bad_term', 'كلمة قصيرة');
+    const t = readTable_('Searches'), same = t.rows.filter(r => dayText_(r.day) === day && String(r.term) === term)[0];
+    if (same) updateRow_(t, same._row, { count: (Number(same.count) || 0) + 1 });
+    else appendRows_('Searches', [{ day: day, term: term, count: 1 }]);
+    return {};
+  },
+};
 
 function uploadPhoto_(body) {
   if (!/^image\/(webp|jpeg|png)$/.test(body.mimeType)) throw apiError_('bad_photo', 'نوع الصورة ما مدعوم');
@@ -509,14 +756,23 @@ const WRITES = {
     HEADERS.Categories.forEach(h => { if (h in input && h !== 'slug') c[h] = input[h]; });
     if ('name_ar' in c && !String(c.name_ar).trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي');
     if (c.color && CHOICES.color.indexOf(c.color) < 0) throw apiError_('bad_value', 'قيمة غلط: color');
-    const t = readTable_('Categories'), row = findRow_(t, 'slug', input.slug);
+    if (c.difficulty && CHOICES.difficulty.indexOf(c.difficulty) < 0) throw apiError_('bad_value', 'قيمة غلط: difficulty');
+    const t = readTable_('Categories'), creating = body.create === true, slug = String(input.slug || '').trim().toLowerCase();
+    if (creating) {
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 40) throw apiError_('bad_slug', 'رابط القسم: حروف إنكليزية وأرقام وشارطة، مثل wood-toys');
+      if (!String(c.name_ar || '').trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي');
+      if (t.rows.some(r => r.slug === slug)) throw apiError_('bad_slug', 'هذا الرابط مستخدم بقسم ثاني');
+      c.prefix = c.prefix || '';
+    }
+    const row = creating ? null : findRow_(t, 'slug', input.slug);
     if ('prefix' in c) {
       c.prefix = String(c.prefix).trim().toUpperCase();
       prefixOf_(c);
-      if (t.rows.some(r => r.slug !== row.slug && String(r.prefix).trim() === c.prefix)) throw apiError_('bad_prefix', 'بداية الكود مستخدمة بقسم ثاني');
+      if (t.rows.some(r => r.slug !== slug && String(r.prefix).trim() === c.prefix)) throw apiError_('bad_prefix', 'بداية الكود مستخدمة بقسم ثاني');
     }
-    updateRow_(t, row._row, c);
-    return { category: findCategory_(row.slug) };
+    if (creating) appendRows_('Categories', [Object.assign({ color: 'lilac', visible: false, sort: t.rows.length + 1 }, c, { slug: slug })]);
+    else updateRow_(t, row._row, c);
+    return { category: findCategory_(slug) };
   },
 
   reorderCategories(body) {
@@ -531,6 +787,12 @@ const WRITES = {
       input.whatsapp_number = String(input.whatsapp_number).replace(/\D/g, '');
       if (!/^9647\d{9}$/.test(input.whatsapp_number)) throw apiError_('bad_whatsapp', 'رقم الواتساب لازم يكون بصيغة 9647XXXXXXXXX');
     }
+    Object.keys(input).forEach(k => { input[k] = checkSetting_(k, input[k]); });
+    if (input.offer_type || input.offer_value) {
+      const now = settings_(), type = 'offer_type' in input ? input.offer_type : now.offer_type, value = String('offer_value' in input ? input.offer_value : now.offer_value || '');
+      const ok = { percent: /^\d{1,2}$/, tiers: /^\d+=\d+(; \d+=\d+)*$/, third_free: /^\d{0,2}$/ }[type];
+      if (type && !ok.test(value)) throw apiError_('bad_offer', { percent: 'قيمة العرض: نسبة مثل 20', tiers: 'قيمة العرض: مثل 3=3000; 4=6000', third_free: 'قيمة العرض: فارغة، أو 1 لقطعة وحدة بالطلب' }[type]);
+    }
     const t = readTable_('Settings'), known = SEED_SETTINGS.map(s => s[0]), add = [];
     Object.keys(input).filter(k => known.indexOf(k) >= 0).forEach(key => {
       const value = typeof input[key] === 'boolean' ? String(input[key]).toUpperCase() : input[key];
@@ -542,6 +804,68 @@ const WRITES = {
     return { settings: settings_() };
   },
 
+  /** Two different customers can share an order number, so the phone is needed too. */
+  setOrderStatus(body) {
+    if (ORDER_STATUS.indexOf(body.status) < 0) throw apiError_('bad_value', 'قيمة غلط: status');
+    const t = readTable_('Orders'), row = t.rows.filter(r => r.order_no === String(body.order_no) && String(r.phone).trim() === String(body.phone))[0];
+    if (!row) throw apiError_('not_found', 'ما لگينا: ' + body.order_no);
+    updateRow_(t, row._row, { status: body.status, updated_at: now_() });
+    return { order_no: row.order_no, status: body.status };
+  },
+
+  saveReview(body) {
+    const input = body.review || {}, r = {};
+    HEADERS.Reviews.forEach(h => { if (h in input && h !== 'id' && h !== 'created_at') r[h] = input[h]; });
+    if (r.stars && !(r.stars >= 1 && r.stars <= 5)) throw apiError_('bad_value', 'النجوم من 1 إلى 5');
+    const t = readTable_('Reviews'), row = input.id ? findRow_(t, 'id', input.id) : null;
+    const consent = 'consent' in r ? isTrue_(r.consent) : row ? isTrue_(row.consent) : false;
+    if (!consent) r.visible = false; // never shown without the customer's yes
+    const id = row ? row.id : 'R' + Date.now().toString(36).toUpperCase();
+    if (row) updateRow_(t, row._row, r);
+    else {
+      if (!r.photo && !String(r.text_ar || '').trim()) throw apiError_('bad_review', 'أضف صورة أو كلام الزبون');
+      appendRows_('Reviews', [Object.assign({ consent: false, visible: false }, r, { id: id, created_at: now_() })]);
+    }
+    return { review: review_(findRow_(readTable_('Reviews'), 'id', id)) };
+  },
+
   /** "Refresh site data now": the version bump after every write does the work. */
   refresh() { return {}; },
 };
+
+/* ==================== Checking settings ==================== */
+
+const GOVERNORATES = ['نينوى', 'بغداد', 'البصرة', 'أربيل', 'السليمانية', 'دهوك', 'حلبجة', 'كركوك', 'صلاح الدين', 'الأنبار', 'ديالى', 'بابل',
+  'كربلاء', 'النجف', 'واسط', 'القادسية', 'ميسان', 'ذي قار', 'المثنى'];
+
+/** Tidies one setting, or refuses it with an example of the right format. Empty is always allowed. */
+function checkSetting_(key, value) {
+  if (typeof value === 'boolean') return value;
+  const v = String(value == null ? '' : value).trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) & 15)).replace(/؛/g, ';');
+  if (!v) return '';
+  const no = msg => { throw apiError_('bad_setting', msg); };
+  const pairs = (test, example) => v.split(/[;\n]/).map(x => x.trim()).filter(String).map(part => {
+    const at = part.indexOf('='), name = part.slice(0, at).trim(), val = part.slice(at + 1).replace(/[,\s]/g, '');
+    if (at < 1 || !test(name, val)) no('الصيغة غلط. مثال صحيح: ' + example);
+    return name + '=' + val;
+  }).join('; ');
+  const gov = name => name === '*' || GOVERNORATES.indexOf(name) >= 0;
+  switch (key) {
+    case 'delivery_fees': return pairs((n, x) => gov(n) && /^\d{1,6}$/.test(x), 'نينوى=3000; *=5000');
+    case 'delivery_days': return pairs((n, x) => gov(n) && /^\d{1,2}(-\d{1,2})?$/.test(x), 'نينوى=1-2; *=2-4');
+    case 'custom_prices': return pairs((n, x) => /\d/.test(n) && /^\d{3,7}$/.test(x), '40×50=45000; 60×75=65000');
+    case 'offer_value': return /=/.test(v) ? pairs((n, x) => /^\d+$/.test(n) && /^\d+$/.test(x), '3=3000; 4=6000') : v.replace(/[%\s]/g, '');
+    case 'offer_type': return ['third_free', 'percent', 'tiers'].indexOf(v) >= 0 ? v : no('نوع العرض: third_free أو percent أو tiers');
+    case 'offer_ends': return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : no('التاريخ لازم يكون مثل 2027-01-31');
+    case 'offer_categories': split_(v).forEach(findCategory_); return split_(v).join(', ');
+    case 'parcel_check': return ['all', 'nineveh', 'outside'].indexOf(v) >= 0 ? v : no('اختار: all أو nineveh أو outside');
+    case 'price_bands': { const n = split_(v).map(Number); return n.length === 2 && n[0] > 0 && n[1] > n[0] ? n.join(', ') : no('رقمين، الأصغر أول. مثال: 15000, 25000'); }
+    case 'free_delivery_pieces': case 'free_delivery_from': case 'gift_wrap_price': case 'custom_days': {
+      const n = v.replace(/[,\s]/g, ''); return /^\d{1,7}(-\d{1,3})?$/.test(n) ? n : no('اكتب رقم فقط'); }
+    case 'return_phone': { const n = v.replace(/\D/g, '').replace(/^(00)?9640?/, '0'); return /^07\d{9}$/.test(n) ? n : no('الرقم لازم يكون 11 رقم ويبدي بـ 07'); }
+    case 'instagram_url': case 'facebook_url': case 'tiktok_url': case 'how_video_url':
+      return /^https:\/\//.test(v) ? v : 'https://' + v.replace(/^http:\/\//, '').replace(/^\/+/, '');
+    case 'meta_pixel_id': return /^\d{5,20}$/.test(v) ? v : no('رقم البكسل أرقام فقط');
+  }
+  return v;
+}

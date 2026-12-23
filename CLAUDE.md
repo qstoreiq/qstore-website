@@ -45,5 +45,8 @@ This is a separate project from "QStore Stock" (the inventory app described in a
 `python3 -m http.server 8080` from this folder, then http://localhost:8080/styleguide.html
 
 ## Status
-All 5 phases are built. The backend has only run against a simulated Sheet so far: `SETUP.md` part 3 is the owner's test list for the real one.
-Waiting on the owner: Google deployment (URL goes in `config.js`), GitHub upload (then replace `SITE-ADDRESS` in the 3 page heads), WhatsApp number, real Qman picture.
+The site is being upgraded from a catalog to a store, in phases 0 to 6. The brief, the owner's answers and the plan are on the owner's Mac only (`QStore_Upgrade_Prompt.md`, `notes/answers.md`, `notes/plan.md`; ignored by git). Read them first.
+- Work happens in this clone, on the branch `upgrade`. `main` keeps serving https://qstoreiq.github.io/qstore-website/ until Phase 6.
+- **Phase 0 (look first): done on 23 December 2026.** Nothing on the live site, the Sheet or GitHub was changed. "Before" screenshots are in `notes/before/`.
+- **Next: Phase 1, after the owner says go.** Start by bringing in the newer files from the older folder next to this one (`../qstore-website`): the three page heads and `assets/img/qman.png`.
+- Waiting on the owner: the WhatsApp number in the live admin's Settings, products, a yes to installing `wrangler`.

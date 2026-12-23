@@ -1,0 +1,11 @@
+# This repo is public. These stay on the Mac only.
+QStore_Upgrade_Prompt.md
+look_*.png
+notes/
+
+# Secrets and tools
+.dev.vars*
+.env*
+.wrangler/
+node_modules/
+.DS_Store

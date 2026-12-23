@@ -1,10 +1,10 @@
-// category.html?c=<slug> shows one category. Without ?c it lists all products ("See all").
+// /c/<slug> shows one category. /all lists every product.
 import './cart.js';
 import { t, pick } from './i18n.js';
 import { newestFirst, searchProducts, esc } from './data.js';
 import { startPage, icon, pill, waveEdge, tileStyle, productGrid, emptyState, whatsappPill } from './ui.js';
 
-const slug = new URLSearchParams(location.search).get('c');
+const slug = location.pathname.startsWith('/c/') ? decodeURIComponent(location.pathname.slice(3)) : '';
 const filter = { tag: '', query: '', sort: 'new' }; // survives a language switch
 
 const lowPrice = p => (p.options?.length ? Math.min(...p.options.map(o => o.price)) : p.price_iqd);
@@ -23,7 +23,7 @@ function topTags(products) {
 function render(main, { categories, products }) {
   const index = categories.findIndex(c => c.slug === slug);
   const category = categories[index];
-  const homeLink = pill(t('all_categories'), { href: 'index.html#categories' });
+  const homeLink = pill(t('all_categories'), { href: '/#categories' });
   if (slug && !category) {
     main.innerHTML = `<div class="wrap section">${emptyState(t('category_missing'), homeLink)}</div>`;
     return;
@@ -34,7 +34,7 @@ function render(main, { categories, products }) {
   document.title = `${title} | QStore`;
 
   main.innerHTML = `<div style="${tileStyle(category?.color)}"><div class="band"><div class="wrap band-in">
-      <a class="back-pill" href="index.html#categories">${icon('arrow', 'flip')}${t('all_categories')}</a>
+      <a class="back-pill" href="/#categories">${icon('arrow', 'flip')}${t('all_categories')}</a>
       ${category ? `<p>${t('section_of', { n: String(index + 1).padStart(2, '0'), total: categories.length })}</p>` : ''}
       <h1 class="display">${esc(title)}</h1>${category ? `<p>${esc(pick(category, 'blurb'))}</p>` : ''}</div></div>
       <div class="band-edge">${waveEdge()}</div></div>

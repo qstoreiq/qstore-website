@@ -1,10 +1,10 @@
-// product.html?p=<code>
+// /p/<CODE>
 import { addToCart, stepper } from './cart.js';
 import { t, pick, formatPrice } from './i18n.js';
 import { isPreview, imgAttrs, placeholder, esc } from './data.js';
-import { startPage, icon, pill, toast, tileStyle, categoryOf, priceHtml, sizeText, productGrid, emptyState, whatsappPill } from './ui.js';
+import { startPage, icon, pill, copyText, toast, productUrl, categoryUrl, tileStyle, categoryOf, priceHtml, sizeText, productGrid, emptyState, whatsappPill } from './ui.js';
 
-const code = (new URLSearchParams(location.search).get('p') || '').trim().toUpperCase();
+const code = decodeURIComponent(location.pathname.slice(3)).trim().toUpperCase();
 let option = '', qty = 1; // survive a language switch
 
 /** <img> attributes for each photo. Sample products get 3 tiles so the gallery can be tried. */
@@ -41,18 +41,18 @@ function kitCard(p) {
   return rows.length ? `<section class="kit"><h2>${t('kit_card')}</h2><dl>${rows.map(([k, v]) => `<div><dt>${t(k)}</dt><dd>${v}</dd></div>`).join('')}</dl></section>` : '';
 }
 
-const pageUrl = p => `${location.origin}${location.pathname}?p=${encodeURIComponent(p.code)}`;
+const pageUrl = p => location.origin + productUrl(p);
 
 async function share(p) {
   const data = { title: pick(p, 'name'), url: pageUrl(p) };
   if (navigator.share) { try { await navigator.share(data); } catch { /* closed by the customer */ } return; }
-  try { await navigator.clipboard.writeText(data.url); toast(t('link_copied')); } catch { prompt(t('share'), data.url); }
+  copyText(data.url, t('link_copied'));
 }
 
 function render(main, { settings, products }) {
   const p = products.find(x => x.code.toUpperCase() === code);
   if (!p) {
-    main.innerHTML = `<div class="wrap section">${emptyState(t('product_missing'), pill(t('back_home'), { href: 'index.html' }) + whatsappPill())}</div>`;
+    main.innerHTML = `<div class="wrap section">${emptyState(t('product_missing'), pill(t('back_home'), { href: '/' }) + whatsappPill())}</div>`;
     return;
   }
   const category = categoryOf(p), name = pick(p, 'name'), short = pick(p, 'short'), desc = pick(p, 'desc'), note = pick(settings, 'delivery_note');
@@ -66,7 +66,7 @@ function render(main, { settings, products }) {
 
   main.innerHTML = `<div class="wrap product" style="${tileStyle(category?.color)}">${gallery(photos(p, category), name)}
     <div class="product-info">
-      <p class="card-meta">${category ? `<a href="category.html?c=${encodeURIComponent(category.slug)}">${esc(pick(category, 'name'))}</a> · ` : ''}<bdi>${esc(p.code)}</bdi></p>
+      <p class="card-meta">${category ? `<a href="${categoryUrl(category)}">${esc(pick(category, 'name'))}</a> · ` : ''}<bdi>${esc(p.code)}</bdi></p>
       <h1>${esc(name)}</h1>${short ? `<p>${esc(short)}</p>` : ''}
       <div class="price-box" aria-live="polite"></div>
       ${options.length ? `<div role="group" aria-label="${t('choose_size')}"><b>${t('choose_size')}</b><div class="options">${options.map(o =>

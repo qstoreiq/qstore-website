@@ -3,8 +3,8 @@ import { t, pick, getLang, setLang, formatPrice, applyStatic } from './i18n.js';
 import { FALLBACK_SETTINGS } from './config.js';
 import { isPreview, loadCatalog, searchProducts, esc, imgAttrs, placeholder } from './data.js';
 
-export const LOGO = 'assets/img/logo.png';
-export const QMAN = 'assets/img/qman.png';
+export const LOGO = '/assets/img/logo.png';
+export const QMAN = '/assets/img/qman.png';
 
 const TILES = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'];
 const tileName = c => (TILES.includes(c) ? c : 'lilac');
@@ -42,6 +42,13 @@ export function waUrl(text, settings = catalog?.settings || FALLBACK_SETTINGS) {
   const number = String(settings?.whatsapp_number || '').replace(/\D/g, '');
   if (!number && !isPreview) return '';
   return `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+}
+/** Our number the way people dial it: 07XXXXXXXXX. */
+export const shopPhone = (s = catalog?.settings || FALLBACK_SETTINGS) => s.return_phone || String(s.whatsapp_number || '').replace(/^964/, '0');
+
+/** Copies text. On an old phone that can't, shows it so it can be copied by hand. */
+export async function copyText(text, done = t('copied')) {
+  try { await navigator.clipboard.writeText(text); toast(done); } catch { prompt(t('copied'), text); }
 }
 // Customer messages to staff are always Arabic.
 export const HELP_MESSAGE = 'هلا، محتار شنو أختار. ممكن تساعدوني؟';
@@ -87,7 +94,8 @@ export function priceHtml(product) {
   return `<p class="price">${old}<strong>${varies ? `<small>${t('from')}</small>` : ''}${formatPrice(low)}</strong></p>`;
 }
 
-export const productUrl = p => `product.html?p=${encodeURIComponent(p.code)}`;
+export const productUrl = p => `/p/${encodeURIComponent(p.code)}`;
+export const categoryUrl = c => `/c/${encodeURIComponent(c.slug)}`;
 
 export function productCard(p, category) {
   const name = pick(p, 'name');
@@ -117,7 +125,7 @@ export function categoryCard(c, index) {
   const attrs = c.photo
     ? imgAttrs(c.photo, [400, 600, 800], '(min-width:1024px) 290px, 72vw')
     : `src="${placeholder({ slug: c.slug, color: tileName(c.color) })}"`;
-  return `<a class="arch" style="${tileStyle(c.color)}" href="category.html?c=${encodeURIComponent(c.slug)}">
+  return `<a class="arch" style="${tileStyle(c.color)}" href="${categoryUrl(c)}">
     <span class="arch-photo"><img ${attrs} alt="" width="400" height="500" loading="lazy" decoding="async"></span>
     <span class="arch-num">${String(index + 1).padStart(2, '0')}</span>
     <span class="arch-title">${esc(pick(c, 'name'))}</span>
@@ -174,7 +182,7 @@ const socials = s => ['instagram', 'facebook', 'tiktok'].filter(k => /^https?:\/
   .map(k => `<li><a href="${esc(s[`${k}_url`])}" target="_blank" rel="noopener">${t(k)}</a></li>`).join('');
 
 const categoryLinks = () => (catalog?.categories || [])
-  .map(c => `<li><a href="category.html?c=${encodeURIComponent(c.slug)}"><i style="${tileStyle(c.color)}"></i>${esc(pick(c, 'name'))}</a></li>`).join('');
+  .map(c => `<li><a href="${categoryUrl(c)}"><i style="${tileStyle(c.color)}"></i>${esc(pick(c, 'name'))}</a></li>`).join('');
 
 function contactBlock() {
   const s = catalog?.settings || {};
@@ -187,7 +195,7 @@ function contactBlock() {
 
 function renderHeader() {
   document.getElementById('site-header').innerHTML = `<a class="skip" href="#main">${t('skip')}</a><div class="wrap header-in">
-    <a class="logo" href="index.html" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="285" height="360"></a>
+    <a class="logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="285" height="360"></a>
     <div class="header-actions">
       <button type="button" class="icon-btn" data-ui="menu" aria-label="${t('open_menu')}">${icon('menu')}</button>
       <button type="button" class="icon-btn" data-ui="search" aria-label="${t('search')}">${icon('search')}</button>
@@ -211,7 +219,7 @@ function renderFooter() {
   const el = document.getElementById('site-footer');
   if (!el) return;
   el.innerHTML = `${wave()}<div class="footer-in"><div class="wrap footer-grid">
-    <a class="footer-logo" href="index.html" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="285" height="360" loading="lazy"></a>
+    <a class="footer-logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="285" height="360" loading="lazy"></a>
     <div class="footer-cats"><h3>${t('a_categories')}</h3><ul>${categoryLinks()}</ul></div>
     ${contactBlock()}</div>
     <p class="wrap copyright"><bdi dir="ltr">© 2026 QStore</bdi></p></div>`;

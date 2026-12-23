@@ -1,8 +1,9 @@
 // Owner admin: products, add/edit, bulk add, categories, settings.
-import { APPS_SCRIPT_URL } from './config.js';
+import { APPS_SCRIPT_URL, SITE_URL } from './config.js';
 import { t, pick, getLang, setLang, formatPrice } from './i18n.js';
 import { img, imgAttrs, placeholder, searchProducts, newestFirst, westernDigits, esc } from './data.js';
-import { icon, toast, pill, emptyState, skeletonCards, LOGO } from './ui.js';
+import { icon, toast, copyText, pill, emptyState, skeletonCards, LOGO } from './ui.js';
+import { byPlace } from './pricing.js';
 
 const main = document.getElementById('main');
 const COLORS = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'];
@@ -44,14 +45,24 @@ const ERRORS_EN = {
 /** Runs an action. If the session ended, asks for the password on top of the page and carries on, so nothing typed is lost. */
 async function api(action, payload = {}) {
   if (!token) await askPassword();
-  try {
-    return await post({ action, token, ...payload });
-  } catch (err) {
+  const run = async () => {
+    const data = await post({ action, token, ...payload });
+    if (!QUIET.includes(action)) refreshSite();
+    return data;
+  };
+  try { return await run(); } catch (err) {
     if (err.code !== 'auth') throw err;
     store.set(TOKEN_KEY, token = null);
     await askPassword(t('a_expired'));
-    return post({ action, token, ...payload });
+    return run();
   }
+}
+const QUIET = ['adminList', 'uploadPhoto', 'setOrderStatus']; // these don't change what customers see
+let siteTimer;
+/** Tells our server to fetch the change now. Several quick saves become one request. */
+function refreshSite() {
+  clearTimeout(siteTimer);
+  siteTimer = setTimeout(() => fetch('/api/catalog?fresh=1').catch(() => { /* it refreshes by itself within a minute */ }), 1200);
 }
 
 let asking = null;
@@ -137,7 +148,23 @@ const select = (name, label, value, options, id = uid(name)) => field(name, labe
 const toggle = (name, label, on) => `<label class="switch"><input type="checkbox" role="switch" data-f="${name}"${on ? ' checked' : ''}><i></i><span>${label}</span></label>`;
 const saveBar = label => `<div class="save-bar"><p class="save-error" role="alert"></p><button type="button" class="pill pill-primary pill-wide" data-save><span>${label}</span><span class="pill-chip">${icon('check')}</span></button></div>`;
 const categoryOptions = () => db.categories.map(c => [c.slug, pick(c, 'name')]);
-const productLink = code => `<a class="text-link" href="product.html?p=${encodeURIComponent(code)}&fresh=1" target="_blank" rel="noopener">${t('a_view_site')}${icon('arrow', 'flip')}</a>`;
+const productLink = code => `<a class="text-link" href="/p/${encodeURIComponent(code)}?fresh=1" target="_blank" rel="noopener">${t('a_view_site')}${icon('arrow', 'flip')}</a>`;
+
+/* ==================== Ready answers for Instagram (always Arabic) ==================== */
+
+const arPrice = n => `${Number(n).toLocaleString('en-US')} د.ع`;
+/** "5,000 د.ع (6,000 د.ع لأربيل ودهوك)" */
+function deliveryText() {
+  const { base, others } = byPlace(db.settings.delivery_fees);
+  const rest = others.map(([fee, govs]) => `${arPrice(fee)} ل${govs.join(' و')}`).join('، ');
+  return base ? arPrice(base) + (rest ? ` (${rest})` : '') : rest;
+}
+function productReply(p) {
+  const prices = p.options.length ? p.options.map(o => o.price) : [p.price_iqd], low = Math.min(...prices), fee = deliveryText();
+  return `هلا بيك. السعر ${low < Math.max(...prices) ? 'من ' : ''}${arPrice(low)}، والتوصيل ${fee || 'نأكده وياك حسب المحافظة'}. الصور والتفاصيل والطلب من هنا: ${SITE_URL}/p/${encodeURIComponent(p.code)}?utm_source=reply`;
+}
+const categoryReply = c => `هلا بيك. كل الأشكال والأسعار هنا: ${SITE_URL}/c/${encodeURIComponent(c.slug)}?utm_source=reply`;
+const copyReply = text => copyText(text, t('a_reply_copied'));
 
 /** Keeps `draft` equal to what is typed, so redrawing never loses text. */
 function bind(root, draft, onChange = () => {}) {
@@ -353,7 +380,8 @@ function productsView(el) {
   const tile = p => `<article class="tile" data-code="${esc(p.code)}"><button type="button" class="tile-open" data-edit><span class="tile-photo"><img ${thumb(p.photos[0], p.category)} alt="" width="400" height="500" loading="lazy" decoding="async"></span>
       <b>${esc(pick(p, 'name'))}</b><small><bdi>${esc(p.code)}</bdi> · ${formatPrice(p.price_iqd)}</small></button>
     <div class="tile-flags"><button type="button" class="flag" data-flag="in_stock" aria-pressed="${p.in_stock}">${t('a_available')}</button>
-      <button type="button" class="flag" data-flag="status" aria-pressed="${p.status === 'active'}">${t('a_visible')}</button></div></article>`;
+      <button type="button" class="flag" data-flag="status" aria-pressed="${p.status === 'active'}">${t('a_visible')}</button></div>
+      <button type="button" class="line-remove" data-reply>${t('a_copy_reply')}</button></article>`;
 
   function drawList() {
     const found = searchProducts(newestFirst(db.products), filter.query).filter(p => !filter.category || p.category === filter.category);
@@ -390,6 +418,7 @@ function productsView(el) {
       el.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === chip));
       drawList();
     } else if (flag) flip(flag);
+    else if (e.target.closest('[data-reply]')) copyReply(productReply(db.products.find(p => p.code === e.target.closest('.tile').dataset.code)));
     else if (open) openEditor(open.closest('.tile').dataset.code);
     else if (e.target.closest('[data-more]')) { filter.limit += 60; drawList(); }
   });
@@ -539,7 +568,7 @@ function categoriesView(el) {
     <label class="drop"><input type="file" accept="image/*" class="sr-only">${icon('camera')}<span>${t('a_photo')}</span></label>
     ${photo || draft.photo ? `<img class="category-photo" src="${esc(photo?.url || img(draft.photo, 400))}" ${photo ? '' : `data-drive="${esc(draft.photo)}" data-w="400"`} alt="">` : ''}
     ${input('prefix', t('a_prefix'), draft.prefix, 'maxlength="3" dir="ltr" autocapitalize="characters"')}
-    ${toggle('visible', t('a_visible'), draft.visible)}${saveBar(t('a_save'))}</div>`;
+    ${toggle('visible', t('a_visible'), draft.visible)}<button type="button" class="text-link" data-reply>${t('a_copy_reply')}</button>${saveBar(t('a_save'))}</div>`;
 
   function draw() {
     el.innerHTML = `<h1 class="title">${t('a_categories')}</h1><div class="category-list">${db.categories.map((c, i) => `<div class="category-item" data-slug="${esc(c.slug)}"><div class="category-row">
@@ -586,7 +615,8 @@ function categoriesView(el) {
       const { sort, ...rest } = categoryBySlug(slug); // order is saved separately
       draft = rest;
       draw();
-    } else if (e.target.closest('[data-save]')) save();
+    } else if (e.target.closest('[data-reply]')) copyReply(categoryReply(categoryBySlug(slug)));
+    else if (e.target.closest('[data-save]')) save();
   });
   draw();
   return { draw };
@@ -615,7 +645,7 @@ function settingsView(el) {
   };
   bind(el, draft);
   el.addEventListener('click', async e => {
-    if (e.target.closest('[data-save]')) saving(el, async () => { Object.assign(draft, db.settings = (await api('saveSettings', { settings: draft })).settings); toast(t('a_saved')); });
+    if (e.target.closest('[data-save]')) saving(el, async () => { Object.assign(draft, db.settings = (await api('saveSettings', { settings: draft })).settings); toast(t('a_saved')); drawAlarm(); });
     else if (e.target.closest('[data-refresh]')) {
       const b = e.target.closest('[data-refresh]');
       b.disabled = true;
@@ -629,6 +659,12 @@ function settingsView(el) {
 }
 
 /* ==================== Start ==================== */
+
+/** Red bar on every tab while customers can't order. */
+function drawAlarm() {
+  document.querySelector('.alarm')?.remove();
+  if (!db.settings.whatsapp_number) main.insertAdjacentHTML('afterbegin', `<button type="button" class="alarm" data-tab="settings" role="alert">${t('a_no_whatsapp')}</button>`);
+}
 
 function drawTabs() {
   document.querySelector('.tabbar')?.remove();
@@ -650,6 +686,7 @@ async function start() {
   addView('categories', categoriesView);
   addView('settings', settingsView);
   drawTabs();
+  drawAlarm();
   show('products');
   document.addEventListener('click', e => {
     const tab = e.target.closest('[data-tab]')?.dataset.tab;
@@ -658,7 +695,7 @@ async function start() {
     else if (tab === 'products' && current === 'edit') views.edit.el.querySelector('[data-back]').click();
     else show(tab);
   });
-  document.addEventListener('qs:lang', () => { Object.values(views).forEach(v => v.draw()); drawTabs(); show(current); });
+  document.addEventListener('qs:lang', () => { Object.values(views).forEach(v => v.draw()); drawTabs(); drawAlarm(); show(current); });
   addEventListener('beforeunload', e => { if (views.add.isDirty() || editor?.isDirty()) e.preventDefault(); });
 }
 

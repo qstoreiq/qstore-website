@@ -55,7 +55,7 @@ function render(main, { settings, categories, products }) {
   const newest = newestFirst(products);
   const slides = newest.filter(p => p.badge === 'new' && p.in_stock !== false).slice(0, 4);
   const featured = products.filter(p => p.featured).slice(0, 8);
-  const seeAll = `<a class="text-link" href="category.html">${t('see_all')}${icon('arrow', 'flip')}</a>`;
+  const seeAll = `<a class="text-link" href="/all">${t('see_all')}${icon('arrow', 'flip')}</a>`;
   main.innerHTML = hero(settings, slides) + promo(settings)
     + (newest.length ? section(t('new_arrivals'), productGrid(newest.slice(0, 8)), seeAll) : '')
     + wave() + section(t('what_today'), `<div class="arch-row">${categories.map(categoryCard).join('')}</div>`, '', 'categories')
@@ -65,5 +65,5 @@ function render(main, { settings, categories, products }) {
 }
 
 await startPage(render);
-// "index.html#categories" from another page: the section only exists now.
+// "/#categories" from another page: the section only exists now.
 if (location.hash === '#categories') document.getElementById('categories')?.scrollIntoView({ behavior: 'instant' });

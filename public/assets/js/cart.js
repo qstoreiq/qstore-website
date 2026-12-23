@@ -2,9 +2,9 @@
 // Importing this file is enough: it listens for the header cart button and the + buttons.
 import { t, pick, getLang, formatPrice, GOVERNORATES } from './i18n.js';
 import { loadCatalog, westernDigits, esc } from './data.js';
-import { icon, pill, toast, openDrawer, setCartCount, waUrl, coverImg, tileStyle, sizeText, emptyState, productUrl } from './ui.js';
+import { icon, pill, toast, copyText, shopPhone, openDrawer, setCartCount, waUrl, coverImg, tileStyle, sizeText, emptyState, productUrl } from './ui.js';
 
-const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', MAX_QTY = 99;
+const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', VISITOR_KEY = 'qs_visitor', MAX_QTY = 99;
 
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full */ } };
@@ -114,7 +114,7 @@ const toTop = () => { drawer.querySelector('.drawer-body').scrollTop = 0; };
 function showProducts(changes = []) {
   changes = [...changes, ...recheck()]; // every line below is buyable after this
   if (!lines.length) {
-    setView(notice(changes) + emptyState(t('cart_empty'), pill(t('shop_categories'), { href: 'index.html#categories', attrs: 'data-close' })), '');
+    setView(notice(changes) + emptyState(t('cart_empty'), pill(t('shop_categories'), { href: '/#categories', attrs: 'data-close' })), '');
     return;
   }
   setView(stepsHead(1) + notice(changes) + lines.map((l, i) => {
@@ -172,6 +172,24 @@ function validate(v) {
   return !Object.values(bad).some(Boolean);
 }
 
+/** A random id for this phone. It only stops one visitor from sending hundreds of orders. */
+function visitorId() {
+  let id = read(VISITOR_KEY, '');
+  if (!id) write(VISITOR_KEY, id = Math.random().toString(36).slice(2, 12) + Date.now().toString(36));
+  return id;
+}
+
+/** Puts the order in our Sheet even if the customer never presses send in WhatsApp. Never waits for the answer. */
+function saveOrder(number, customer) {
+  const order = {
+    order_no: number, name: customer.name, phone: customer.phone, gov: customer.gov, area: customer.area, notes: oneLine(customer.notes),
+    items: lines.map(l => `${l.name_ar}${l.option ? ` (${l.option})` : ''} × ${l.qty} = ${arPrice(l.price * l.qty)}`).join('\n'),
+    codes: lines.map(l => `${l.code}x${l.qty}`).join(', '), pieces: lines.reduce((n, l) => n + l.qty, 0),
+    products_total: total(), discount: 0, delivery: '', gift_fee: 0, total: total(), lang: getLang(), visitor: visitorId(),
+  };
+  try { navigator.sendBeacon('/api/order', JSON.stringify(order)); } catch { /* WhatsApp still opens */ }
+}
+
 // Everything here is synchronous: iPhone blocks WhatsApp if we wait for anything after the tap.
 function send() {
   const customer = formValues();
@@ -183,15 +201,20 @@ function send() {
     toTop();
     return;
   }
-  const number = orderNumber();
-  const url = waUrl(orderMessage(number, customer));
-  if (!url) { toast(t('load_error')); return; }
-  window.open(url, '_blank', 'noopener');
-  setView(`<div class="done">${emptyState(t('order_ready'))}<p class="num">${t('order_no')}: <bdi>${number}</bdi></p>
-      <a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${t('wa_not_open')}</a></div>`,
+  const number = orderNumber(), url = waUrl(orderMessage(number, customer));
+  orderText = orderMessage(number, customer);
+  saveOrder(number, customer);
+  if (url) window.open(url, '_blank', 'noopener');
+  setView(`<div class="done">${url ? emptyState(t('order_ready')) : cantOpen()}<p class="num">${t('order_no')}: <bdi>${number}</bdi></p>
+      ${url ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${t('wa_not_open')}</a><details class="more-fields"><summary>${t('wa_problem')}</summary>${cantOpen()}</details>` : ''}</div>`,
   `${pill(t('empty_cart'), { kind: 'secondary', attrs: 'data-empty' })}<button type="button" class="line-remove" data-step1>${t('back_cart')}</button>`);
   toTop();
 }
+
+let orderText = '';
+/** WhatsApp didn't open: say what to do, with our number and a button that copies the order. */
+const cantOpen = () => `<div class="notice"><p>${esc(shopPhone() ? t('err_whatsapp', { phone: shopPhone() }) : t('err_whatsapp_no_phone')).replace(/0\d{10}/, '<a href="tel:$&"><bdi dir="ltr">$&</bdi></a>')}</p>
+  ${pill(t('copy_order'), { kind: 'secondary', attrs: 'data-copy-order' })}</div>`;
 
 /** Fetches the newest catalog in the background while the customer fills the form. */
 async function refresh() {
@@ -215,6 +238,7 @@ function onClick(e) {
   } else if (hit('[data-step2]')) { showDelivery(); toTop(); refresh(); }
   else if (hit('[data-step1]')) { showProducts(); toTop(); }
   else if (hit('[data-send]')) send();
+  else if (hit('[data-copy-order]')) copyText(orderText);
   else if (hit('[data-empty]')) { lines = []; notes = ''; saveLines(); showProducts(); }
 }
 

@@ -1,0 +1,251 @@
+// The small server in front of the site (Cloudflare Worker "qstore").
+// Only the paths in wrangler.jsonc > run_worker_first come here. Everything else is a plain file and free.
+import { APPS_SCRIPT_URL } from '../public/assets/js/config.js';
+
+const MAX_AGE = 60_000; // a catalog copy older than this is refreshed in the background
+const SHARE_IMAGE = '/assets/img/share.jpg';
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url), path = url.pathname;
+    try {
+      if (path === '/api/catalog') return await catalogResponse(url, env, ctx);
+      if (path === '/api/order') return await order(request, env, ctx);
+      if (path === '/api/miss') return await miss(request, env, ctx);
+      if (path.startsWith('/img/')) return await linkPicture(url, env, ctx);
+      if (path.startsWith('/p/') || path.startsWith('/c/')) return await page(request, url, env, ctx);
+      if (path === '/sitemap.xml') return await sitemap(url, env, ctx);
+      if (path === '/robots.txt') return robots(url);
+      const moved = oldAddress(url);
+      if (moved) return Response.redirect(new URL(moved, url), 301);
+    } catch (err) {
+      console.error(path, err);
+      if (path.startsWith('/api/')) return json({ ok: false, error: 'server' }, 500);
+    }
+    return env.ASSETS.fetch(request); // the friendly 404 page, or the plain file
+  },
+};
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': 'no-store' } });
+const scriptUrl = env => env.APPS_SCRIPT_URL || APPS_SCRIPT_URL;
+/** Only the real address may be found by search engines, never a preview link. */
+const isLive = url => !/\.workers\.dev$|^localhost$|^127\./.test(url.hostname);
+
+/* ---------- Catalog: always answer with the last good copy ---------- */
+
+const copyKey = url => new Request(new URL('/__catalog-copy', url));
+let refreshing = null; // one refresh at a time in this instance
+
+async function keep(url, text, at) {
+  await caches.default.put(copyKey(url), new Response(text, { headers: { 'Cache-Control': 'public, max-age=604800', 'X-At': String(at) } }));
+}
+
+/** → {text, at} or null. Cloudflare's cache first, KV as the spare. */
+async function readCopy(url, env) {
+  const hit = await caches.default.match(copyKey(url));
+  if (hit) return { text: await hit.text(), at: Number(hit.headers.get('X-At')) || 0 };
+  const text = await env.KV.get('catalog');
+  return text ? { text, at: 0 } : null;
+}
+
+// "version" changes on every save, even when nothing a customer sees has changed.
+const withoutVersion = text => text.replace(/"version":"[^"]*",?/, '');
+
+/** Asks Google for the newest catalog. KV is written only when something changed (free plan: 1,000 writes a day). */
+function refresh(url, env) {
+  refreshing ||= (async () => {
+    const res = await fetch(`${scriptUrl(env)}?action=catalog&all=1`, { signal: AbortSignal.timeout(25_000) });
+    const text = await res.text(), data = JSON.parse(text); // Google can answer with an error page: then this throws
+    if (!data.ok || !Array.isArray(data.products)) throw new Error(`Bad catalog: ${data.error || res.status}`);
+    const saved = await env.KV.get('catalog');
+    if (!saved || withoutVersion(saved) !== withoutVersion(text)) await env.KV.put('catalog', text);
+    const copy = { text, at: Date.now() };
+    await keep(url, text, copy.at);
+    return copy;
+  })().finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function catalogCopy(url, env, ctx, { fresh = false, newerThan = 0 } = {}) {
+  const copy = await readCopy(url, env);
+  if (!copy) return refresh(url, env);
+  const age = Date.now() - copy.at;
+  if ((fresh && age > 5000) || (newerThan && age > newerThan)) return refresh(url, env).catch(() => copy);
+  if (fresh) ctx.waitUntil(scheduler.wait(5000 - age).then(() => refresh(url, env)).catch(quiet)); // asked twice in 5 seconds
+  else if (age > MAX_AGE) {
+    // Marked as checked first, so other visitors don't all start a refresh.
+    ctx.waitUntil(keep(url, copy.text, Date.now() - MAX_AGE / 2).then(() => refresh(url, env)).catch(quiet));
+  }
+  return copy;
+}
+const quiet = err => console.warn('Refresh failed, the last good copy stays:', err.message);
+
+async function catalogResponse(url, env, ctx) {
+  const fresh = url.searchParams.get('fresh') === '1';
+  let copy;
+  try { copy = await catalogCopy(url, env, ctx, { fresh }); } catch (err) { console.error(err); return json({ ok: false, error: 'catalog' }, 503); }
+  return new Response(copy.text, { headers: { 'Content-Type': 'application/json;charset=utf-8', 'Cache-Control': fresh ? 'no-store' : 'public, max-age=60' } });
+}
+
+/* ---------- Product and category pages with their own link preview ---------- */
+
+const iqd = n => `${Number(n).toLocaleString('en-US')} د.ع`;
+const lowest = p => (p.options?.length ? Math.min(...p.options.map(o => o.price)) : p.price_iqd);
+const attr = value => ({ element(el) { el.setAttribute('content', value); } });
+
+async function page(request, url, env, ctx) {
+  const isProduct = url.pathname.startsWith('/p/');
+  const raw = decodeURIComponent(url.pathname.slice(3)).replace(/\/$/, ''), id = isProduct ? raw.toUpperCase() : raw.toLowerCase();
+  if (raw !== id || url.pathname.endsWith('/')) return Response.redirect(new URL(`${isProduct ? '/p/' : '/c/'}${encodeURIComponent(id)}${url.search}`, url), 301);
+
+  const shell = await env.ASSETS.fetch(new Request(new URL(isProduct ? '/product' : '/category', url)));
+  const find = text => { const data = JSON.parse(text); return { data, row: isProduct ? data.products.find(p => p.code.toUpperCase() === id) : data.categories.find(c => c.slug === id) }; };
+  let found;
+  try {
+    found = find((await catalogCopy(url, env, ctx)).text);
+    if (!found.row) found = find((await catalogCopy(url, env, ctx, { newerThan: 30_000 })).text); // maybe added a moment ago
+  } catch (err) { console.error(err); }
+
+  const headers = { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'public, max-age=60', ...(isLive(url) ? {} : { 'X-Robots-Tag': 'noindex' }) };
+  if (!found) return new Response(shell.body, { headers }); // no catalog at all: the page itself says so
+  if (!found.row) return new Response(shell.body, { status: 404, headers });
+
+  const { data, row } = found, address = `${url.origin}${url.pathname}`;
+  const category = isProduct ? data.categories.find(c => c.slug === row.category) : row;
+  const photo = (isProduct ? row.photos?.[0] : row.photo) || category?.photo;
+  const title = `${row.name_ar} | QStore`;
+  const text = isProduct
+    ? [row.options?.length > 1 && lowest(row) !== Math.max(...row.options.map(o => o.price)) ? `من ${iqd(lowest(row))}` : iqd(lowest(row)), row.in_stock === false ? 'نفد' : '', row.short_ar || row.desc_ar || category?.name_ar].filter(Boolean).join(' · ')
+    : row.blurb_ar || 'تصفح المنتجات واطلب بالواتساب.';
+  const description = text.replace(/\s+/g, ' ').slice(0, 200);
+  const image = /^https:/.test(photo) ? photo : `${url.origin}${photo ? `/img/${encodeURIComponent(photo)}.jpg` : SHARE_IMAGE}`;
+  const drop = { element(el) { if (photo) el.remove(); } }; // the fixed 1200×630 belongs to the general picture
+
+  let head = `<link rel="canonical" href="${encodeURI(address)}">`;
+  if (isProduct) {
+    const prices = row.options?.length ? row.options.map(o => o.price) : [row.price_iqd];
+    const offer = { priceCurrency: 'IQD', availability: `https://schema.org/${row.in_stock === false ? 'OutOfStock' : 'InStock'}`, url: address };
+    const ld = {
+      '@context': 'https://schema.org', '@type': 'Product', name: row.name_ar, sku: row.code, image, ...(row.desc_ar ? { description: row.desc_ar } : {}),
+      brand: { '@type': 'Brand', name: 'QStore' },
+      offers: prices.length > 1 ? { '@type': 'AggregateOffer', lowPrice: Math.min(...prices), highPrice: Math.max(...prices), offerCount: prices.length, ...offer } : { '@type': 'Offer', price: prices[0], ...offer },
+    };
+    head += `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
+  }
+  return new HTMLRewriter()
+    .on('title', { element(el) { el.setInnerContent(title); } })
+    .on('meta[name="description"]', attr(description))
+    .on('meta[property="og:type"]', attr(isProduct ? 'product' : 'website'))
+    .on('meta[property="og:title"]', attr(title))
+    .on('meta[property="og:description"]', attr(description))
+    .on('meta[property="og:image"]', attr(image))
+    .on('meta[property="og:url"]', attr(address))
+    .on('meta[property="og:image:width"]', drop)
+    .on('meta[property="og:image:height"]', drop)
+    .on('head', { element(el) { el.append(head, { html: true }); } })
+    .transform(new Response(shell.body, { headers }));
+}
+
+/** JPEG for link previews only (WhatsApp can't read every format). Only photos that are in the catalog. */
+async function linkPicture(url, env, ctx) {
+  const id = decodeURIComponent(url.pathname.slice(5)).replace(/\.jpg$/, ''), general = () => Response.redirect(new URL(SHARE_IMAGE, url), 302);
+  if (!/^[\w-]{10,80}$/.test(id)) return general();
+  const key = new Request(new URL(`/img/${id}.jpg`, url)), saved = await caches.default.match(key);
+  if (saved) return saved;
+  const data = JSON.parse((await catalogCopy(url, env, ctx)).text);
+  const known = data.products.some(p => p.photos?.includes(id)) || data.categories.some(c => c.photo === id);
+  if (!known) return general();
+  const res = await fetch(`https://lh3.googleusercontent.com/d/${id}=w1200-rj`, { signal: AbortSignal.timeout(10_000) });
+  if (!res.ok || !(res.headers.get('Content-Type') || '').startsWith('image/')) return general();
+  const picture = new Response(res.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=2592000' } });
+  ctx.waitUntil(caches.default.put(key, picture.clone()));
+  return picture;
+}
+
+/* ---------- Orders and searches: passed on to the Google Sheet ---------- */
+
+async function readBody(request, url, max) {
+  if (request.method !== 'POST') return [null, 405];
+  const from = request.headers.get('Origin');
+  if (from && from !== url.origin) return [null, 403];
+  if (Number(request.headers.get('Content-Length') || 0) > max) return [null, 413];
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > max) return [null, 413];
+  try { const data = JSON.parse(text); return data && typeof data === 'object' ? [data, 200] : [null, 400]; } catch { return [null, 400]; }
+}
+
+/**
+ * 5 a minute per visitor. Many phones here share one IP address, so the visitor is a random id kept on the phone,
+ * and the address itself gets a wider limit.
+ */
+async function allowed(request, env, visitor, kind) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown', id = /^[\w-]{8,40}$/.test(visitor || '') ? visitor : ip;
+  const [one, many] = await Promise.all([env.VISITOR_LIMIT.limit({ key: `${kind}:${id}` }), env.ADDRESS_LIMIT.limit({ key: `${kind}:${ip}` })]);
+  return one.success && many.success;
+}
+
+/** Google is slow at times, so try again before giving up. The customer never waits for this. */
+async function toSheet(env, body) {
+  if (!env.ORDER_KEY) { console.error('ORDER_KEY is not set: nothing was saved'); return; }
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = await fetch(scriptUrl(env), { method: 'POST', body: JSON.stringify({ ...body, key: env.ORDER_KEY }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: AbortSignal.timeout(12_000) });
+      const answer = await res.json();
+      if (answer.ok) return;
+      if (answer.error !== 'busy' && answer.error !== 'server') { console.error('Sheet refused:', body.action, answer.error); return; }
+    } catch (err) { console.warn('Sheet, try', i + 1, err.message); }
+    await scheduler.wait(1000 * (i + 1));
+  }
+  console.error('Not saved in the Sheet:', body.action);
+}
+
+/** The same checks as the form on the site. */
+export function badOrder(o) {
+  const filled = v => typeof v === 'string' && v.trim() !== '';
+  return !(filled(o.name) && /^07\d{9}$/.test(o.phone || '') && filled(o.gov) && filled(o.area)
+    && /^QS-\d{6}-\d{4}$/.test(o.order_no || '') && filled(o.codes) && o.pieces > 0 && o.total >= 0);
+}
+
+async function order(request, env, ctx) {
+  const [o, status] = await readBody(request, new URL(request.url), 20_000);
+  if (!o) return json({ ok: false }, status);
+  if (badOrder(o)) return json({ ok: false, error: 'bad_order' }, 400);
+  if (!await allowed(request, env, o.visitor, 'order')) return json({ ok: false, error: 'slow_down' }, 429);
+  const { visitor, ...row } = o;
+  ctx.waitUntil(toSheet(env, { action: 'logOrder', order: row }));
+  return json({ ok: true }, 202);
+}
+
+async function miss(request, env, ctx) {
+  const [m, status] = await readBody(request, new URL(request.url), 1000);
+  if (!m) return json({ ok: false }, status);
+  const term = String(m.term || '').replace(/\s+/g, ' ').trim();
+  if (term.length < 3 || term.length > 40) return json({ ok: false }, 400);
+  if (!await allowed(request, env, m.visitor, 'miss')) return json({ ok: false }, 429);
+  ctx.waitUntil(toSheet(env, { action: 'logSearch', term }));
+  return json({ ok: true }, 202);
+}
+
+/* ---------- Search engines and old addresses ---------- */
+
+async function sitemap(url, env, ctx) {
+  const { products, categories, settings } = JSON.parse((await catalogCopy(url, env, ctx)).text);
+  const filled = new Set(products.map(p => p.category));
+  const paths = ['/', '/all', '/gifts', ...(settings.custom_on === true ? ['/custom'] : []), '/about', '/delivery', '/faq', '/privacy',
+    ...categories.filter(c => filled.has(c.slug)).map(c => `/c/${c.slug}`), ...products.filter(p => p.in_stock !== false).map(p => `/p/${encodeURIComponent(p.code)}`)];
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(p => `<url><loc>${url.origin}${p}</loc></url>`).join('\n')}\n</urlset>\n`,
+    { headers: { 'Content-Type': 'application/xml;charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
+}
+
+const robots = url => new Response(isLive(url)
+  ? `User-agent: *\nDisallow: /admin\nDisallow: /styleguide\nDisallow: /api/\n\nSitemap: ${url.origin}/sitemap.xml\n`
+  : 'User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+
+function oldAddress(url) {
+  const q = url.searchParams, fresh = q.get('fresh') === '1' ? '?fresh=1' : '';
+  if (url.pathname === '/index.html') return '/';
+  if (url.pathname === '/admin.html') return '/admin';
+  if (url.pathname === '/category.html') return q.get('c') ? `/c/${encodeURIComponent(q.get('c'))}` : '/all';
+  if (url.pathname === '/product.html') return q.get('p') ? `/p/${encodeURIComponent(q.get('p').trim().toUpperCase())}${fresh}` : '/all';
+  return '';
+}

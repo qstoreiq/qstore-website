@@ -6,22 +6,24 @@
 <meta name="theme-color" content="#FBEFD9">
 <title>الصفحة غير موجودة | QStore</title>
 <meta name="robots" content="noindex">
-<script>
-// GitHub Pages shows this file at any address, so links must start from the site's folder:
-// name.github.io/<repository>/ there, or / on your own domain.
-document.write('<base href="' + (location.hostname.endsWith('.github.io') ? '/' + location.pathname.split('/')[1] + '/' : '/') + '">');
-</script>
 <script>try{if(localStorage.getItem('qs_lang')==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr'}}catch(e){}</script>
-<link rel="icon" href="assets/img/logo.png">
+<link rel="icon" href="/assets/img/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marhey:wght@500..700&family=Readex+Pro:wght@400..600&display=swap">
-<link rel="stylesheet" href="assets/css/styles.css">
-<script type="module" src="assets/js/notfound.js"></script>
+<link rel="stylesheet" href="/assets/css/styles.css">
+<link rel="preload" href="/api/catalog" as="fetch" crossorigin>
+<link rel="modulepreload" href="/assets/js/config.js">
+<link rel="modulepreload" href="/assets/js/i18n.js">
+<link rel="modulepreload" href="/assets/js/data.js">
+<link rel="modulepreload" href="/assets/js/ui.js">
+<link rel="modulepreload" href="/assets/js/pricing.js">
+<link rel="modulepreload" href="/assets/js/cart.js">
+<script type="module" src="/assets/js/notfound.js"></script>
 </head>
 <body>
 <header id="site-header"></header>
-<main id="main" tabindex="-1"><noscript><h1>هاي الصفحة ضاعت</h1><a href="index.html">ارجع للرئيسية</a></noscript></main>
+<main id="main" tabindex="-1"><noscript><h1>هاي الصفحة ضاعت</h1><a href="/">ارجع للرئيسية</a></noscript></main>
 <footer id="site-footer"></footer>
 </body>
 </html>

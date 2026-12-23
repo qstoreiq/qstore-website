@@ -7,11 +7,11 @@
 <meta name="theme-color" content="#FBEFD9">
 <title>QStore styleguide</title>
 <script>try{if(localStorage.getItem('qs_lang')==='en'){document.documentElement.lang='en';document.documentElement.dir='ltr'}}catch(e){}</script>
-<link rel="icon" href="assets/img/logo.png">
+<link rel="icon" href="/assets/img/logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Marhey:wght@500..700&family=Readex+Pro:wght@400..600&display=swap">
-<link rel="stylesheet" href="assets/css/styles.css">
+<link rel="stylesheet" href="/assets/css/styles.css">
 <style>
   /* Layout of this preview page only */
   .sg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-block-end: 20px; }
@@ -29,9 +29,9 @@
 <footer id="site-footer"></footer>
 
 <script type="module">
-import { t, pick, getLang, formatPrice, GOVERNORATES } from './assets/js/i18n.js';
-import { loadCatalog, esc } from './assets/js/data.js';
-import * as ui from './assets/js/ui.js';
+import { t, pick, getLang, formatPrice, GOVERNORATES } from '/assets/js/i18n.js';
+import { loadCatalog, esc } from '/assets/js/data.js';
+import * as ui from '/assets/js/ui.js';
 
 const main = document.getElementById('main');
 const L = (ar, en) => (getLang() === 'en' ? en : ar);
