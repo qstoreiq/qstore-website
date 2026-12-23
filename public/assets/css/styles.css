@@ -386,7 +386,7 @@ figure { margin: 0; }
 .sum > div { padding-block: 5px; border: 0; }
 .sum .sum-total { margin-block-start: 4px; padding-block-start: 9px; border-block-start: 1px solid var(--line); font-size: 1.12rem; font-weight: 600; }
 .sum .sum-off dd { color: var(--brand); }
-.sum .soft-value { color: var(--muted); font-weight: 400; white-space: normal; text-align: end; }
+.ship-rows .soft-value, .sum .soft-value { color: var(--muted); font-weight: 400; white-space: normal; text-align: end; }
 .gift-box { margin-block-end: 14px; padding: 4px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--bg-2); }
 .gift-box .field { margin-block: 4px 8px; }
 .done { text-align: center; }
