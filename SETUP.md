@@ -10,6 +10,10 @@ You don't need to know code. Each part is a short list. Do the parts in order th
 - [5. Go back to the previous version](#5-go-back-to-the-previous-version)
 - [6. Test on an iPhone](#6-test-on-an-iphone) and [on an Android](#7-test-on-an-android)
 - [8. If something goes wrong](#8-if-something-goes-wrong)
+- [9. Orders, day by day](#9-orders-day-by-day)
+- [10. The alert on your phones](#10-the-alert-on-your-phones)
+- [11. Bring something back from a copy](#11-bring-something-back-from-a-copy)
+- [12. Delete a customer's details](#12-delete-a-customers-details)
 - [Status](#status)
 
 ---
@@ -19,13 +23,14 @@ You don't need to know code. Each part is a short list. Do the parts in order th
 | What | Where | Who changes it |
 |---|---|---|
 | Products, categories, prices, texts, delivery prices, offers | Google Sheet "QStore Website" | You, from the admin page |
-| Orders and customers' phones | The same Sheet, tab `Orders` | Fills itself. You change the status in the admin |
+| Orders and customers' phones | The same Sheet, tab `Orders` | Fills itself. You change the steps in the admin |
+| Copies of the Sheet, the last 14 | The folder "QStore Backups" in your Google Drive | Every night, by itself |
 | Photos | The photo folder in your Google Drive | You, from the admin page |
 | The shop itself | Cloudflare, project `qstore` | Claude or a developer |
 | The code | GitHub, repository `qstore-website`. Site files are in `public/` | Claude or a developer |
 | The address `qstoreiq.com` | Cloudflare | Only you buy it |
 
-**The Sheet holds customers' names and phones. Never share it by link.** In the Sheet press **Share**: "General access" must say **Restricted**. The photo folder is different: it stays "Anyone with the link: Viewer", or photos won't show.
+**The Sheet holds customers' names and phones. Never share it by link.** In the Sheet press **Share**: "General access" must say **Restricted**. The same goes for the folder "QStore Backups". The photo folder is different: it stays "Anyone with the link: Viewer", or photos won't show.
 
 ---
 
@@ -34,11 +39,13 @@ You don't need to know code. Each part is a short list. Do the parts in order th
 The shop is live on <https://qstoreiq.com>. Your admin page is <https://qstoreiq.com/admin>. On iPhone: open it in Safari > Share > **Add to Home Screen**.
 
 - [ ] 1. Confirm your email for the domain, if you haven't: open Cloudflare's email and press the link. Without it the domain stops working.
-- [ ] 2. Make one test order on the real address and find it in the admin > **الطلبات**.
-- [ ] 3. Add products with clean photos. A category without products looks empty.
-- [ ] 4. Do the iPhone test (part 6). Ask a friend to do the Android one (part 7).
-- [ ] 5. Save your Instagram link: admin > **المزيد > الإعدادات > رابط الإنستغرام**.
-- [ ] 6. Put the new link in the Instagram bio, the WhatsApp profile and your saved replies. The admin has a ready link for each place: **المزيد > روابط جاهزة**.
+- [ ] 2. Switch the alert on, on every phone of the team (part 10).
+- [ ] 3. Write the names of the team in the admin > **المزيد > الإعدادات > التنبيهات والفريق**. Then every order shows who changed what.
+- [ ] 4. Make one test order on the real address: the phones ring, and WhatsApp shows the photo above the text. Then change the order to **ملغي**.
+- [ ] 5. Add products with clean photos. A category without products looks empty.
+- [ ] 6. Do the iPhone test (part 6). Ask a friend to do the Android one (part 7).
+- [ ] 7. Save your Instagram link: admin > **المزيد > الإعدادات > رابط الإنستغرام**.
+- [ ] 8. Put the new link in the Instagram bio, the WhatsApp profile and your saved replies. The admin has a ready link for each place: **الأرقام > روابط جاهزة**, at the end of the page.
 
 ---
 
@@ -68,7 +75,7 @@ Without this key the shop works and WhatsApp opens, but orders are not saved in 
 2. In Apps Script: gear (**Project Settings**) > **Script properties** > add `ADMIN_PASSWORD` with a long password you don't use anywhere else.
 3. Put the web app link (it ends with `/exec`) in `public/assets/js/config.js`.
 
-Changing `ADMIN_PASSWORD` logs everyone out. Leave the other script properties alone.
+Changing `ADMIN_PASSWORD` logs everyone out. Do it when a phone is lost or someone leaves the team. Leave the other script properties alone.
 
 ---
 
@@ -95,7 +102,9 @@ For a change in the code (Claude or a developer does this), from the project fol
 
 Customers see it at once. To look at a version before them: `wrangler versions upload` gives a private link. That link is only for you: never send it to a customer.
 
-If only `apps-script/Code.gs` changed: paste it again as in part 2, steps 1 to 3 and 6.
+If only `apps-script/Code.gs` changed: paste it again as in part 2, steps 1 to 3 and 6. Claude tells you when steps 4 and 5 are needed too.
+
+The key for the alert is in Cloudflare under the name `VAPID_PRIVATE`. Leave it alone: with a new key, every phone has to switch the alert off and on again.
 
 ---
 
@@ -105,10 +114,10 @@ If only `apps-script/Code.gs` changed: paste it again as in part 2, steps 1 to 3
 1. <https://dash.cloudflare.com> > **Workers & Pages** > `qstore` > **Deployments**.
 2. Next to the version before the last one: **⋯ > Rollback**.
 
-Products and orders are not touched.
+Products and orders are not touched. While a version from before the alert is on, the phones don't ring and the links to the order pages don't open. Going forward again works the same way, and then both work by themselves.
 
-**The Google script:** Apps Script > **Deploy > Manage deployments** > pencil > Version: the older number > **Deploy**.
-**The Sheet:** the script makes a copy every night and at every `setup`, in the folder "QStore Backups" in your Drive. The last 14 stay.
+**The Google script:** Apps Script > **Deploy > Manage deployments** > pencil > Version: the older number > **Deploy**. The shop works with the older ones too, it only hides what they can't do.
+**The Sheet:** part 11.
 **The old GitHub site:** it is saved in the code under the name `before-upgrade`.
 
 ---
@@ -124,8 +133,8 @@ Open <https://qstoreiq.com>.
 - [ ] 5. Change the governorate next to **التوصيل لـ**. The delivery price and the total change.
 - [ ] 6. Tap **أضف للسلة** and open **السلة**. The total is the same as on the product page.
 - [ ] 7. Tap **كمّل لبيانات التوصيل** and fill in the form. The screen doesn't zoom in when you tap a box.
-- [ ] 8. Tap **أرسل الطلب بالواتساب**. WhatsApp opens to **your** number with the order in Arabic and the right total.
-- [ ] 9. Don't send it. Open the admin > **الطلبات**: the order is there anyway. Change it to **ملغي**.
+- [ ] 8. Tap **أرسل الطلب بالواتساب**. WhatsApp opens to **your** number with the order in Arabic and the right total. Wait up to 10 seconds: the photo shows above the text.
+- [ ] 9. Don't send it. The phones with the alert ring anyway, and the order is in the admin > **الطلبات**. Open it and tap **ملغي**.
 - [ ] 10. Menu > **English**: the page flips and stays English when you open it again. Then send a product link to yourself in WhatsApp: its photo, name and price show.
 
 ## 7. Test on an Android
@@ -149,17 +158,97 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 
 | What you see | What to do |
 |---|---|
-| WhatsApp opens, but the order is not in the admin | The key is missing or old. Do "Give the key to Cloudflare" again (the key is in the script's **Project Settings > Script properties**), and check that **Secret** is ticked |
+| WhatsApp opens, but the order is not in the admin | Wait half an hour: if Google didn't answer, the order comes by itself. If no order arrives at all, the key is missing or old. Do "Give the key to Cloudflare" again (the key is in the script's **Project Settings > Script properties**), and check that **Secret** is ticked |
 | Delivery says "نأكده وياك بالواتساب" | No delivery price for that governorate: admin > **المزيد > الإعدادات > التوصيل** |
 | You changed the Sheet by hand and the site is old | Admin > **المزيد > حدّث بيانات الموقع هسه** |
 | Photos don't show | In Drive, the photo folder must be "Anyone with the link: Viewer" |
-| "صار خلل بسيط" on every page | Open the `/exec` link with `?action=catalog` at the end in a private window. If Google asks you to sign in, access is not set to **Anyone** |
+| "ما گدرنا نحمّل المنتجات" on every page | Open the `/exec` link with `?action=catalog` at the end in a private window. If Google asks you to sign in, access is not set to **Anyone** |
 | Admin says setup is not finished | Run `setup` again and check the spelling of `ADMIN_PASSWORD` |
 | You archived a product by mistake | In the Sheet, change its `status` from `archived` to `active`, then refresh the site data |
 | A new version broke something | Part 5, two steps |
+| A phone doesn't ring | Part 10, "If a phone doesn't ring" |
+| WhatsApp shows no photo above the text | Wait up to 10 seconds before you send. On an iPhone, "Disable link previews" must be off: WhatsApp > Settings > Privacy > Advanced. The order is fine without it, the link in the text opens the photos |
+| The same order from a chat is there twice | The internet dropped while it was saved, and it was changed before the next try. Cancel the older one |
+
+---
+
+## 9. Orders, day by day
+
+Admin > **الطلبات**. The newest order stands on top. Tap it to open it. At the bottom there is always only the next question.
+
+1. A new order: talk to the customer, then tap **الخطوة الجاية: مؤكد**.
+2. **تريد تخبر …؟** Tap **دزّ رسالة بالواتساب**: WhatsApp opens with the message ready, and you press send. Or tap **مو هسه**. Nothing is ever sent by itself.
+3. Go on the same way: **تجهّز**, **انشحن**, **وصل**. Or **راجع** and **ملغي**. After a wrong tap: **رجّع خطوة**.
+
+- **For the courier's form:** the small buttons beside the name, the phone and the address copy them.
+- **عدّل المعلومات** corrects the name, phone, address, account and notes. It also holds a note that only the team sees.
+- **An order from a chat or a call:** tap **طلب من محادثة**. Paste the customer's message, check what was filled in, add the products and save.
+- **A gift:** the number in the order belongs to the person who gets the gift. So the button copies the message, and you paste it in the chat with the buyer.
+- **An old order:** write a name, phone, account, order number or product in the search box. Days and the Excel file are under **التاريخ وإكسل**. The file holds names and phones: keep it inside the team.
+- **"انتبه: هذا الرقم رجّع طلبات قبل"** means that the same number sent back an order before. It is only a warning, and the customer never sees it.
+- **Customers can't follow their order.** Their link shows only the products, photos and prices. To show the steps one day: **المزيد > الإعدادات > المتجر**. Then the team has to change the step of every order in time.
+
+---
+
+## 10. The alert on your phones
+
+Every phone that is switched on rings for each new order, ten phones at most. The alert shows the pieces, the total and the governorate, never a name or a phone number.
+
+**iPhone** (iOS 16.4 or newer)
+1. Open <https://qstoreiq.com/admin> in Safari > Share > **Add to Home Screen**. If it shows "Open as Web App", keep it on.
+2. Open it from the new icon and log in.
+3. **المزيد > التنبيه** > switch on **نبّهني بكل طلب جديد على هذا التلفون** > **Allow**.
+4. Tap **جرّب التنبيه** and lock the phone. It rings within a few seconds.
+
+**Android**
+1. Open <https://qstoreiq.com/admin> in Chrome and log in.
+2. Do steps 3 and 4 from above.
+
+- **Who works on which phone:** first write the names in **المزيد > الإعدادات > التنبيهات والفريق**, then choose one on each phone in **المزيد > التنبيه**.
+- **Orders that nobody confirms:** the phones ring once more after 60 minutes, but not between 23:00 and 9:00. Both can be changed in the same settings.
+- **A lost phone, or someone who left:** **المزيد > التنبيه > شيله من القائمة**, then change the password (end of part 2).
+
+**If a phone doesn't ring**
+1. Is it on the list in **المزيد > التنبيه**? On an iPhone, open the admin from its icon, not in Safari.
+2. Check the phone itself: silent, Focus or Do Not Disturb, and Settings > Notifications > QStore.
+3. Switch the alert off and on again, then tap **جرّب التنبيه**.
+
+---
+
+## 11. Bring something back from a copy
+
+Every night after 3:00 the script copies the whole Sheet into the folder "QStore Backups" in your Google Drive. The date is in the name.
+
+**A product, a setting or an order was changed by mistake**
+1. Just now? Press ⌘Z in the Sheet. That is enough.
+2. Otherwise open the copy from the day before, and beside it the Sheet "QStore Website".
+3. In both, open the same tab and find the row by its code or number (⌘F). It can stand in a different line.
+4. In the copy, click the number at the edge of the row and press ⌘C. In the Sheet, click the number of the same row and press ⌘V.
+5. Admin > **المزيد > حدّث بيانات الموقع هسه**.
+
+**A whole tab is broken**
+- `Products`, `Categories`, `Settings` or `Reviews`: in the copy, click the empty corner above row 1 and press ⌘C. In the Sheet, click the same corner of the same tab and press ⌘V.
+- `Orders`: never paste the whole tab. The orders since that night would be lost. Bring back single rows, or ask Claude.
+
+Don't rename the Sheet, its tabs or the first row: the shop finds everything by these names.
+
+---
+
+## 12. Delete a customer's details
+
+When a customer asks for it, and the order is finished:
+
+1. Admin > **الطلبات**: search the phone number and write down the order numbers.
+2. In the Sheet, tab `Orders`, find each number (⌘F). In its row, empty these cells: `name`, `phone`, `social`, `area`, `notes`, `gift_note`, `team_note`. Don't delete the row, because your numbers need the amounts.
+3. Delete the chat with the customer, and Excel files that hold the order.
+4. The nightly copies still have the details. After 14 nights they go to Drive's bin by themselves, and Google empties the bin 30 days later. The privacy page says the same: about a month and a half.
+
+Google also keeps older states of the Sheet (**File > Version history**). Only people who can edit the Sheet see them.
 
 ---
 
 ## Status
 
 23 December 2026: the shop is live on `qstoreiq.com`. All six phases of the upgrade are built and tested. The old GitHub address sends people to the same page on the new one. What is left is in part 1.
+
+24 December 2026: round 2, the order system, is built and tested: the alert on the phones, a page with photos for every order, orders from chats, ready messages, search, Excel and a copy of the Sheet every night. It goes online after the owner's "go".

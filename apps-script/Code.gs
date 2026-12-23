@@ -850,6 +850,7 @@ function orders_() {
   const list = readTable_('Orders').rows.map(order_).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)), back = {};
   list.forEach(o => {
     const phone = phone_(o.phone);
+    if (!phone) return; // emptied, because the customer asked us to delete their details
     if (back[phone]) o.returned_before = back[phone];
     if (o.status === 'returned') back[phone] = (back[phone] || 0) + 1;
   });
