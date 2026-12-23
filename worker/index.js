@@ -1,6 +1,6 @@
 // The small server in front of the site (Cloudflare Worker "qstore").
 // Only the paths in wrangler.jsonc > run_worker_first come here. Everything else is a plain file and free.
-import { APPS_SCRIPT_URL } from '../public/assets/js/config.js';
+import { APPS_SCRIPT_URL, SITE_URL } from '../public/assets/js/config.js';
 
 const MAX_AGE = 60_000; // a catalog copy older than this is refreshed in the background
 const SHARE_IMAGE = '/assets/img/share.jpg';
@@ -110,7 +110,7 @@ async function page(request, url, env, ctx) {
   if (!found) return new Response(shell.body, { headers }); // no catalog at all: the page itself says so
   if (!found.row) return new Response(shell.body, { status: 404, headers });
 
-  const { data, row } = found, address = `${url.origin}${url.pathname}`;
+  const { data, row } = found, address = `${isLive(url) ? SITE_URL : url.origin}${url.pathname}`; // the same page on www counts as this one
   const category = isProduct ? data.categories.find(c => c.slug === row.category) : row;
   const photo = (isProduct ? row.photos?.[0] : row.photo) || category?.photo;
   const title = `${row.name_ar} | QStore`;
@@ -122,6 +122,10 @@ async function page(request, url, env, ctx) {
   const drop = { element(el) { if (photo) el.remove(); } }; // the fixed 1200×630 belongs to the general picture
 
   let head = `<link rel="canonical" href="${encodeURI(address)}">`;
+  // The first photos start loading with the page, not after its scripts. Same order and sizes as recommended(), productCard() and product.js.
+  const shown = isProduct ? [row] : data.products.filter(p => p.category === id && p.in_stock !== false)
+    .sort((a, b) => Boolean(b.featured) - Boolean(a.featured) || String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 2);
+  head += shown.map(p => p.photos?.[0]).filter(Boolean).map(x => preloadPhoto(x, isProduct)).join('');
   if (isProduct) {
     const prices = row.options?.length ? row.options.map(o => o.price) : [row.price_iqd];
     const offer = { priceCurrency: 'IQD', availability: `https://schema.org/${row.in_stock === false ? 'OutOfStock' : 'InStock'}`, url: address };
@@ -144,6 +148,13 @@ async function page(request, url, env, ctx) {
     .on('meta[property="og:image:height"]', drop)
     .on('head', { element(el) { el.append(head, { html: true }); } })
     .transform(new Response(shell.body, { headers }));
+}
+
+function preloadPhoto(photo, large) {
+  const start = '<link rel="preload" as="image" fetchpriority="high"', safe = s => s.replace(/[&"<>]/g, c => `&#${c.charCodeAt(0)};`);
+  if (/^https?:/.test(photo)) return `${start} href="${safe(photo)}">`;
+  const [widths, sizes] = large ? [[600, 800, 1200], '(min-width:900px) 570px, 92vw'] : [[400, 600, 800], '(min-width:1024px) 270px, (min-width:700px) 31vw, 46vw'];
+  return `${start} imagesrcset="${widths.map(w => `https://lh3.googleusercontent.com/d/${encodeURIComponent(photo)}=w${w} ${w}w`).join(', ')}" imagesizes="${sizes}">`;
 }
 
 /** JPEG for link previews only (WhatsApp can't read every format). Only photos that are in the catalog. */
@@ -233,12 +244,12 @@ async function sitemap(url, env, ctx) {
   const filled = new Set(products.map(p => p.category));
   const paths = ['/', '/all', '/gifts', '/about', '/delivery', '/faq', '/privacy',
     ...categories.filter(c => filled.has(c.slug)).map(c => `/c/${c.slug}`), ...products.filter(p => p.in_stock !== false).map(p => `/p/${encodeURIComponent(p.code)}`)];
-  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(p => `<url><loc>${url.origin}${p}</loc></url>`).join('\n')}\n</urlset>\n`,
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(p => `<url><loc>${isLive(url) ? SITE_URL : url.origin}${p}</loc></url>`).join('\n')}\n</urlset>\n`,
     { headers: { 'Content-Type': 'application/xml;charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
 }
 
 const robots = url => new Response(isLive(url)
-  ? `User-agent: *\nDisallow: /admin\nDisallow: /styleguide\nDisallow: /api/\n\nSitemap: ${url.origin}/sitemap.xml\n`
+  ? `User-agent: *\nDisallow: /admin\nDisallow: /styleguide\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`
   : 'User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
 
 function oldAddress(url) {

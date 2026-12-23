@@ -58,7 +58,7 @@ function render(main, { categories, products, settings }) {
         <label class="field"><span class="sr-only">${t('sort')}</span><select>${Object.keys(SORTS).map(k => `<option value="${k}"${k === filter.sort ? ' selected' : ''}>${t(`sort_${k}`)}</option>`).join('')}</select></label>
         ${useful.length ? `<button type="button" class="chip" data-open-filters>${icon('sliders')}${t('filter')}</button>` : ''}</div>
       ${tags.length ? `<div class="chips" data-tags>${['', ...tags].map(v => chip('tag', v)).join('')}</div>` : ''}</div></div>` : ''}
-    <div class="wrap"><div class="wrap-chips picked"></div><p class="count" role="status"></p><div class="results"></div></div>
+    <div class="wrap"><div class="wrap-chips picked"></div><p class="count" role="status"></p><h2 class="sr-only">${t('step_products')}</h2><div class="results"></div></div>
     ${steps.length ? `<section class="section"><div class="wrap"><div class="section-head"><h2 class="title">${t('make_title')}</h2></div>${stepList(steps)}${outLink(t('watch_how'), category.video_url)}</div></section>` : '<div class="section"></div>'}`;
 
   const find = q => main.querySelector(q), picked = find('.picked'), results = find('.results');
@@ -69,7 +69,7 @@ function render(main, { categories, products, settings }) {
     picked.hidden = !on.length;
     picked.innerHTML = on.map(k => { const name = filters[k].name(filter[k]); return `<button type="button" class="chip" data-drop="${k}" aria-label="${t('filter_remove', { name: name.replace(/<[^>]+>/g, '') })}">${name}${icon('close')}</button>`; }).join('');
     find('.count').textContent = hits.length ? t('available_now', { n: hits.filter(p => p.in_stock !== false).length }) : '';
-    results.innerHTML = hits.length ? productGrid(hits.slice(0, limit)) + (hits.length > limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : '')
+    results.innerHTML = hits.length ? productGrid(hits.slice(0, limit), undefined, 2) + (hits.length > limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : '')
       : !all.length ? emptyState(t('category_empty'), whatsappPill('primary'))
         : emptyState(t(on.length || filter.tag ? 'filter_none' : 'search_none'), pill(t('clear'), { attrs: 'data-clear' }) + whatsappPill());
   };

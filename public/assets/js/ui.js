@@ -102,7 +102,7 @@ export function offerTag(p) {
   return title && inOffer(p.category, s) ? `<span class="offer-tag">${esc(title)}</span>` : '';
 }
 
-export function productCard(p, category, why = '') {
+export function productCard(p, category, why = '', first = false) {
   const name = pick(p, 'name');
   // Two sizes or more: "30×40 +1" keeps the line short on phones.
   const more = (p.options?.length || 0) - 1;
@@ -114,7 +114,7 @@ export function productCard(p, category, why = '') {
       ? `<a class="add" href="${productUrl(p)}" aria-label="${esc(t('choose_size_named', { name }))}">${icon('plus')}</a>`
       : `<button type="button" class="add" data-add="${esc(p.code)}" aria-label="${esc(t('add_named', { name }))}">${icon('plus')}</button>`;
   return `<article class="card${soldOut ? ' is-sold' : ''}" style="${tileStyle(category?.color)}">
-    ${soldOut ? `<span class="badge badge-sold">${t('sold_out')}</span>` : badge}${heart(p)}${frame(p.photos?.[0], p.category)}
+    ${soldOut ? `<span class="badge badge-sold">${t('sold_out')}</span>` : badge}${heart(p)}${frame(p.photos?.[0], p.category, { first })}
     <div class="card-body">
       <p class="card-meta"><bdi>${esc(p.code)}</bdi>${size ? ` · ${sizeText(size)}` : ''}</p>
       <h3 class="card-name"><a href="${productUrl(p)}">${esc(name)}</a></h3>${offerTag(p)}${why ? `<p class="why">${esc(why)}</p>` : ''}
@@ -195,8 +195,8 @@ const categoryLinks = () => (catalog?.categories || [])
 
 function contactBlock() {
   const s = catalog?.settings || {}, wa = waUrl(HELP_MESSAGE), phone = shopPhone(s), social = socials(s), address = pick(s, 'address'), hours = pick(s, 'hours');
-  return `${wa || social || phone ? `<div><h3>${t('contact_us')}</h3><ul>${wa ? `<li><a href="${esc(wa)}" ${NEW_TAB}>${t('whatsapp')}</a></li>` : ''}${phone ? `<li><a href="tel:${esc(phone)}">${t('call_us')}&nbsp;<bdi dir="ltr">${esc(phone)}</bdi></a></li>` : ''}${social}</ul></div>` : ''}
-    ${address || hours || s.licence_no ? `<div>${address ? `<h3>${t('address')}</h3><p>${esc(address)}</p>` : ''}${hours ? `<h3>${t('hours')}</h3><p>${esc(hours)}</p>` : ''}${s.licence_no ? `<h3>${t('licence')}</h3><p>${esc(s.licence_no)}</p>` : ''}</div>` : ''}`;
+  return `${wa || social || phone ? `<div><h2>${t('contact_us')}</h2><ul>${wa ? `<li><a href="${esc(wa)}" ${NEW_TAB}>${t('whatsapp')}</a></li>` : ''}${phone ? `<li><a href="tel:${esc(phone)}">${t('call_us')}&nbsp;<bdi dir="ltr">${esc(phone)}</bdi></a></li>` : ''}${social}</ul></div>` : ''}
+    ${address || hours || s.licence_no ? `<div>${address ? `<h2>${t('address')}</h2><p>${esc(address)}</p>` : ''}${hours ? `<h2>${t('hours')}</h2><p>${esc(hours)}</p>` : ''}${s.licence_no ? `<h2>${t('licence')}</h2><p>${esc(s.licence_no)}</p>` : ''}</div>` : ''}`;
 }
 
 function renderHeader() {
@@ -242,8 +242,8 @@ function renderFooter() {
   el.innerHTML = `<svg class="wave" aria-hidden="true"><defs><pattern id="wave" width="56" height="22" patternUnits="userSpaceOnUse"><path d="M0 22V13Q14 1 28 13T56 13V22Z" fill="currentColor"/></pattern></defs><rect width="100%" height="22" fill="url(#wave)"/></svg>
   <div class="footer-in"><div class="wrap footer-grid">
     <div><a class="footer-logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="171" height="216" loading="lazy"></a><p class="slogan">${t('story_title')}</p></div>
-    <div><h3>${t('categories')}</h3><ul class="footer-two">${categoryLinks()}</ul></div>
-    <div><h3>QStore</h3><ul>${pageLinks()}</ul></div>
+    <div><h2>${t('categories')}</h2><ul class="footer-two">${categoryLinks()}</ul></div>
+    <div><h2 class="latin">QStore</h2><ul>${pageLinks()}</ul></div>
     <div class="footer-contact">${contactBlock()}</div></div>
     <p class="wrap copyright"><bdi dir="ltr">© 2026 QStore</bdi></p></div>`;
 }
@@ -293,7 +293,8 @@ export function setCatalog(data) {
 }
 
 export const categoryOf = p => catalog.categories.find(c => c.slug === p.category);
-export const productGrid = (list, why = () => '') => `<div class="grid">${list.map(p => productCard(p, categoryOf(p), why(p))).join('')}</div>`;
+/** first = how many photos are on the first screen: they load before anything else. */
+export const productGrid = (list, why = () => '', first = 0) => `<div class="grid">${list.map((p, i) => productCard(p, categoryOf(p), why(p), i < first)).join('')}</div>`;
 
 /** Friendly message with buttons. Qman only where he is allowed: empty cart, lost page, order sent. */
 export const emptyState = (text, buttons = '', qman = false) =>

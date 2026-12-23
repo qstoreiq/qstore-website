@@ -3,7 +3,7 @@
 
 /* ===== 1. Fonts and tokens ===== */
 @font-face { font-family: "Marhey"; src: url("/assets/fonts/marhey-arabic.woff2") format("woff2"); font-weight: 500 700; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC; }
-@font-face { font-family: "Marhey"; src: url("/assets/fonts/marhey-latin.woff2") format("woff2"); font-weight: 500 700; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200F, U+2012-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Marhey"; src: url("/assets/fonts/marhey-latin.woff2") format("woff2"); font-weight: 500 700; font-display: swap; unicode-range: U+0021-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200F, U+2012-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Readex Pro"; src: url("/assets/fonts/readex-arabic.woff2") format("woff2"); font-weight: 400 600; font-display: swap; unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200E, U+2010-2011, U+FB50-FDFF, U+FE70-FEFC; }
 @font-face { font-family: "Readex Pro"; src: url("/assets/fonts/readex-latin.woff2") format("woff2"); font-weight: 400 600; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-200B, U+200F, U+2012-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 :root {
@@ -109,7 +109,8 @@ main { min-height: 60dvh; }
 .footer-logo img { width: auto; height: 76px; }
 .footer-contact { display: grid; align-content: start; gap: 20px; }
 .slogan { margin-block-start: 12px; font: 500 1.1rem/1.6 var(--display); }
-.footer-in h3, .menu-contact h3 { margin-block-end: 2px; font: 600 1.15rem/1.5 var(--display); }
+.footer-in h2, .menu-contact h2 { margin-block-end: 2px; font: 600 1.15rem/1.5 var(--display); }
+.footer-in .latin { font-family: inherit; } /* one English word is not worth a whole font file */
 .footer-in li a, .footer-in p a { display: inline-flex; align-items: center; min-height: 44px; }
 .footer-in li i { display: none; }
 .footer-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; }

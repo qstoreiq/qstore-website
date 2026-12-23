@@ -68,13 +68,13 @@ const forLists = data => ({ ...data, all: data.products, products: data.products
  */
 export async function loadCatalog({ onUpdate, network = false, isEnough = () => true } = {}) {
   if (isPreview) return loadSample();
-  const saved = wantFresh || network ? null : readCache();
+  const copy = wantFresh || network ? null : readCache(), saved = copy && forLists(copy);
   if (saved && isEnough(saved)) {
     fetchLive().then(data => { if (data.version !== saved.version) onUpdate?.(forLists(data)); }).catch(() => { /* offline: keep the saved copy */ });
-    return forLists(saved);
+    return saved;
   }
   try { return forLists(await fetchLive()); } catch (err) {
-    if (saved) return forLists(saved);
+    if (saved) return saved;
     throw err;
   }
 }

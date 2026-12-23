@@ -20,7 +20,7 @@ function photosOf(p) {
 }
 
 function gallery(list, p, name) {
-  const slide = ({ id }, i) => frame(id, p.category, { sizes: '(min-width:900px) 570px, 92vw', widths: [600, 1000, 1400], alt: i ? '' : name, first: !i });
+  const slide = ({ id }, i) => frame(id, p.category, { sizes: '(min-width:900px) 570px, 92vw', widths: [600, 800, 1200], alt: i ? '' : name, first: !i });
   const tab = ({ tag }, i) => (tag
     ? `<button type="button" class="tab" data-photo="${i}"${i ? '' : ' aria-current="true"'}>${t(`ph_${tag}`)}</button>`
     : `<button type="button" class="tab dot" data-photo="${i}" aria-label="${t('photo_n', { n: i + 1 })}"><i class="dot-mark"></i></button>`);
@@ -93,7 +93,7 @@ function render(main, { settings, products, all, reviews = [] }) {
       ${soldOut ? '' : `${options.length > 1 ? `<div role="group" aria-label="${t('choose_size')}"><b>${t('choose_size')}</b><div class="wrap-chips">${options.map(o =>
         `<button type="button" class="chip" data-option="${esc(o.label)}">${sizeText(o.label)}</button>`).join('')}</div></div>` : ''}
       <div class="buy"><div data-stepper></div>${pill(t('add_to_cart'), { kind: 'secondary', attrs: 'data-buy' })}${pill(t('buy_now'), { cls: 'buy-now', attrs: 'data-buy-now' })}</div>
-      <div class="soft ship">${promise ? `<p><b>${promise.strong}</b> ${phoneText(promise.text)}</p>` : ''}<dl class="ship-rows" aria-live="polite"></dl>${note ? `<p class="note">${esc(note)}</p>` : ''}</div>
+      <div class="soft ship">${promise ? `<p><b>${promise.strong}</b> ${phoneText(promise.text)}</p>` : ''}<div aria-live="polite"><dl class="ship-rows"></dl><p class="note ship-days"></p></div>${note ? `<p class="note">${esc(note)}</p>` : ''}</div>
       ${addons.length ? `<div class="box"><b>${t('complete_kit')}</b>${addons.map(a => `<label class="addon" style="${tileStyle(categoryOf(a)?.color)}"><input type="checkbox" value="${esc(a.code)}"${extras.includes(a.code) ? ' checked' : ''}>${frame(a.photos?.[0], a.category, { sizes: '56px', widths: [200] })}<span>${esc(pick(a, 'name'))}</span><b>${formatPrice(lowPrice(a))}</b></label>`).join('')}</div>` : ''}`}
       ${block(t('in_box'), (inBox.length ? `<ul class="ticks">${inBox.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '')
         + (FRAMED.includes(p.category) ? `<p><b>${t('frame_included')}</b></p>` : '') + (missing.length ? `<p>${t('not_included', { items: missing.map(esc).join('، ') })}</p>` : ''))}
@@ -122,7 +122,8 @@ function render(main, { settings, products, all, reviews = [] }) {
     el.innerHTML = `<div><dt><label for="ship-gov">${t('ship_to')}</label></dt><dd><select id="ship-gov" class="select">${govOptions(gov())}</select></dd></div>`
       + (q.discount ? row(t('sum_discount'), formatPrice(q.discount)) : '')
       + row(t('sum_delivery'), q.free ? t('free_done') : q.delivery === null ? `<span class="soft-value">${t('delivery_ask')}</span>` : formatPrice(q.delivery))
-      + (q.delivery === null ? '' : row(t('total_delivered'), formatPrice(q.total), 'big')) + (days ? `<p class="note">${t('ship_days', { days })}</p>` : '');
+      + (q.delivery === null ? '' : row(t('total_delivered'), formatPrice(q.total), 'big'));
+    main.querySelector('.ship-days').textContent = days ? t('ship_days', { days }) : '';
   };
   const showQty = () => { const el = main.querySelector('[data-stepper]'); if (el) el.innerHTML = stepper(qty); };
   const show = () => { showPrice(); showQty(); showShip(); };
