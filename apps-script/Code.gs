@@ -9,6 +9,8 @@ const TIMEZONE = 'Asia/Baghdad';
 const CACHE_SECONDS = 600;
 const CHUNK = 30000; // characters; Arabic is 2-3 bytes each, so a chunk stays under 90 KB
 const TOKEN_DAYS = 30;
+const SCRIPT_VERSION = 2; // the launch script had no number. The site reads it and hides what an older script can't do
+const SITE_URL = 'https://qstoreiq.com';
 
 const HEADERS = {
   Products: ['code', 'category', 'name_ar', 'name_en', 'price_iqd', 'old_price_iqd', 'options', 'in_stock', 'status', 'badge',
@@ -20,15 +22,23 @@ const HEADERS = {
     'faq_ar', 'faq_en', 'safety_ar', 'safety_en', 'photo_box', 'photo_size', 'photo_close', 'video_url', 'addons'],
   Settings: ['key', 'value', 'note'],
   Reviews: ['id', 'created_at', 'name', 'gov', 'text_ar', 'text_en', 'stars', 'photo', 'code', 'category', 'consent', 'visible', 'sort'],
-  // Orders and Searches hold customers' data: they never go into the public catalog.
+  // Orders, Searches and PrivateSettings never go into the public catalog.
   Orders: ['order_no', 'created_at', 'status', 'name', 'phone', 'gov', 'area', 'notes', 'gift', 'gift_note', 'items', 'codes', 'pieces',
-    'products_total', 'discount', 'delivery', 'gift_fee', 'total', 'lang', 'source', 'campaign', 'updated_at'],
+    'products_total', 'discount', 'delivery', 'gift_fee', 'total', 'lang', 'source', 'campaign', 'updated_at',
+    'token', 'lines', 'social', 'history', 'told', 'team_note'],
   Searches: ['day', 'term', 'count'],
+  PrivateSettings: ['key', 'value', 'note'],
 };
 const NUMBERS = ['price_iqd', 'old_price_iqd', 'sort', 'stars', 'products_total', 'discount', 'delivery', 'gift_fee', 'total', 'count'];
 const BOOLEANS = ['in_stock', 'featured', 'visible', 'consent', 'gift'];
-const ORDER_STATUS = ['new', 'confirmed', 'shipped', 'delivered', 'returned', 'cancelled'];
+const ORDER_STATUS = ['new', 'confirmed', 'packed', 'shipped', 'delivered', 'returned', 'cancelled'];
+const CHAT_SOURCES = ['chat-instagram', 'chat-whatsapp', 'chat-facebook', 'chat-phone'];
 const ORDERS_SHOWN = 300;
+const EXPORTED = ['order_no', 'created_at', 'status', 'name', 'phone', 'social', 'gov', 'area', 'items', 'pieces', 'products_total', 'discount', 'delivery',
+  'gift_fee', 'total', 'source', 'notes'];
+// The secret part of an order page's address: 16 letters, without the ones people mix up (0 o, 1 i l).
+const TOKEN_LETTERS = '23456789abcdefghjkmnpqrstuvwxyz', TOKEN = /^[2-9a-hjkmnp-z]{16}$/;
+const COPIES_KEPT = 14;
 const CHOICES = {
   status: ['active', 'hidden', 'archived'],
   badge: ['new', 'best', 'offer'],
@@ -181,6 +191,16 @@ const SEED_SETTINGS = [
   ["story_en", "The world is full of ready-made things. We love the ones you make yourself. We started as a small idea in a family from Mosul, and it grew with us.", ""],
   ["meta_pixel_id", "", ""],
   ["licence_no", "", ""],
+  ["social_on", "TRUE", "TRUE = تظهر خانة حساب الانستغرام أو الفيسبوك بالسلة"],
+];
+
+// Only for the team, in their own tab: everything in Settings is public.
+const SEED_PRIVATE = [
+  ["alert_wait_minutes", "60", "تذكير إذا بقى الطلب جديد هالكد دقيقة. فارغ = بدون تذكير"],
+  ["alert_quiet", "23-9", "ساعات بدون تذكير، من - إلى. فارغ = بأي ساعة"],
+  ["alert_email", "", "إيميل يوصله نفس التنبيه. فارغ = بدون إيميل"],
+  ["team_names", "", "مثال: سارة | علي"],
+  ["order_page_days", "60", "صفحة الطلب تنسد بعد هالكد يوم من آخر خطوة. فارغ = ما تنسد"],
 ];
 
 /* ==================== Setup (run once; safe to run again) ==================== */
@@ -192,7 +212,7 @@ function setup() {
   }
   // 1. A dated copy first, so nothing can be lost. It is private to you, like the Sheet.
   const copyName = SHEET_NAME + ' backup ' + Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH-mm');
-  if (book.getSheetByName('Products')) { book.copy(copyName); Logger.log('Backup made: "' + copyName + '"'); }
+  if (book.getSheetByName('Products')) { copySheet_(copyName); Logger.log('Backup made: "' + copyName + '", in the Drive folder "QStore Backups"'); }
 
   // 2. Missing tabs, columns, categories and settings. Nothing is renamed or removed.
   book.setSpreadsheetTimeZone(TIMEZONE);
@@ -204,13 +224,12 @@ function setup() {
     })));
   }
   addNewCategories_();
-  const have = readTable_('Settings').rows.map(r => r.key);
-  const missing = SEED_SETTINGS.filter(s => have.indexOf(s[0]) < 0);
-  if (missing.length) appendRows_('Settings', missing.map(s => ({ key: s[0], value: s[1], note: s[2] })));
+  addMissing_('Settings', SEED_SETTINGS);
+  addMissing_('PrivateSettings', SEED_PRIVATE);
 
   // 3. The key that lets only our own site save orders.
-  const props = PropertiesService.getScriptProperties();
-  if (!props.getProperty('ORDER_KEY')) props.setProperty('ORDER_KEY', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
+  const props = PropertiesService.getScriptProperties(), newKey = !props.getProperty('ORDER_KEY');
+  if (newKey) props.setProperty('ORDER_KEY', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''));
 
   // 4. The owner's values go into empty cells only; old default texts are replaced only if they were never changed.
   const t = readTable_('Settings'), old = {};
@@ -227,12 +246,38 @@ function setup() {
   if (!props.getProperty('TOKEN_SECRET')) {
     props.setProperty('TOKEN_SECRET', Utilities.getUuid() + Utilities.getUuid());
   }
+
+  // 5. Orders from before this script get their page address and their photos. Then the timer, only one.
+  locked_(25000, completeOrders_);
+  const timers = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'tick');
+  timers.slice(1).forEach(t => ScriptApp.deleteTrigger(t));
+  if (!timers.length) ScriptApp.newTrigger('tick').timeBased().everyMinutes(30).create();
+
   bumpVersion_();
-  Logger.log('Setup finished.');
-  Logger.log('ORDER_KEY (paste it only where the steps say): ' + props.getProperty('ORDER_KEY'));
+  Logger.log('Setup finished. Script version ' + SCRIPT_VERSION + '.');
+  Logger.log('Google reaches our site: ' + (siteAnswers_() ? 'yes' : 'NO. New orders still work, but reminders would not. Tell the developer.'));
+  // Shown only once, so a picture of this log never gives the key away.
+  Logger.log(newKey ? 'ORDER_KEY (paste it only where the steps say): ' + props.getProperty('ORDER_KEY') : 'ORDER_KEY: already there, nothing to do.');
   Logger.log(props.getProperty('ADMIN_PASSWORD')
     ? 'ADMIN_PASSWORD is set. Next: Deploy > Manage deployments > pencil > New version (first time only: New deployment).'
     : 'NEXT STEP: Project Settings (gear) > Script properties > add ADMIN_PASSWORD.');
+}
+
+function addMissing_(tab, seed) {
+  const have = readTable_(tab).rows.map(r => r.key), missing = seed.filter(s => have.indexOf(s[0]) < 0);
+  if (missing.length) appendRows_(tab, missing.map(s => ({ key: s[0], value: s[1], note: s[2] })));
+}
+
+/** Fills only what is empty: the address of the page, and the products with their photos. */
+function completeOrders_() {
+  const t = readTable_('Orders'), bare = t.rows.filter(r => !TOKEN.test(r.token));
+  if (!bare.length) return;
+  const products = productsByCode_();
+  bare.forEach(r => {
+    const changes = { token: newToken_() }, lines = r.lines ? [] : linesFromText_(r, products);
+    if (lines.length) changes.lines = JSON.stringify(lines);
+    updateRow_(t, r._row, changes);
+  });
 }
 
 function addNewCategories_() {
@@ -294,24 +339,30 @@ function doPost(e) {
   return respond_(() => {
     const body = JSON.parse(e.postData.contents);
     if (body.action === 'login') return login_(body);
-    if (LOGS[body.action]) return log_(body);
+    if (FROM_SITE[body.action]) return fromSite_(body);
     checkToken_(body.token);
-    if (body.action === 'adminList') return adminList_(body);
+    if (READS[body.action]) return READS[body.action](body);
     if (body.action === 'uploadPhoto') return uploadPhoto_(body);
-    const write = WRITES[body.action];
+    const write = WRITES[body.action] || ORDER_WRITES[body.action];
     if (!write) throw apiError_('bad_action', 'طلب غير معروف');
-
-    const lock = LockService.getScriptLock();
-    try { lock.waitLock(20000); } catch (err) { throw apiError_('busy', 'الشيت مشغول هسه، جرّب بعد ثواني'); }
-    try {
+    return locked_(20000, () => {
       const result = write(body);
       SpreadsheetApp.flush();
-      if (body.action !== 'setOrderStatus') bumpVersion_(); // orders are not part of the catalog
+      if (WRITES[body.action]) bumpVersion_(); // orders are not part of the catalog
       return result;
-    } finally {
-      lock.releaseLock();
-    }
+    });
   });
+}
+
+/** One writer at a time. What it wrote is really in the Sheet before the next one starts, so two orders never land on the same row. */
+function locked_(ms, work) {
+  const lock = LockService.getScriptLock();
+  try { lock.waitLock(ms); } catch (err) { throw apiError_('busy', 'الشيت مشغول هسه، جرّب بعد ثواني'); }
+  try {
+    const result = work();
+    SpreadsheetApp.flush();
+    return result;
+  } finally { lock.releaseLock(); }
 }
 
 function respond_(work) {
@@ -364,6 +415,7 @@ function catalogJson_(fresh, all) {
 
 function buildCatalog_(version, all) {
   const settings = settings_();
+  SEED_PRIVATE.forEach(s => { delete settings[s[0]]; }); // even if someone types one into the public tab
   // The old site reads the plain catalog until the switch: it keeps its old texts.
   if (!all) SEED_SETTINGS.forEach(s => { if (NEW_TEXTS[s[0]] && settings[s[0]] === NEW_TEXTS[s[0]]) settings[s[0]] = s[1]; });
   const categories = sortedCategories_().filter(c => c.visible);
@@ -372,7 +424,9 @@ function buildCatalog_(version, all) {
     .filter(p => p.status === 'active' && visible.indexOf(p.category) >= 0 && p.price_iqd > 0 && (all || p.in_stock || settings.show_sold_out))
     .sort(byOrder_)
     .map(p => { delete p.status; delete p.sort; delete p.updated_at; return compact_(p); });
-  const out = { ok: true, version: version, settings: compact_(settings), categories: categories.map(c => { delete c.visible; return compact_(c); }), products: products };
+  const shown = compact_(settings);
+  if (settings.gift_on === false) shown.gift_on = false; // the shop shows gifts unless it hears "off"
+  const out = { ok: true, version: version, script: SCRIPT_VERSION, settings: shown, categories: categories.map(c => { delete c.visible; return compact_(c); }), products: products };
   if (all) {
     out.reviews = readTable_('Reviews').rows.map(review_).filter(r => r.consent && r.visible).sort(byOrder_)
       .map(r => { delete r.consent; delete r.visible; delete r.sort; return compact_(r); });
@@ -471,21 +525,29 @@ function settings_() {
   return out;
 }
 
-/** Reads a tab by header name. Each row gets _row, its line number. Rows without an ID are skipped. */
-function readTable_(name) {
+/**
+ * Reads a tab by header name. Each row gets _row, its line number. Rows without an ID are skipped.
+ * only = just these columns (and the ID): much faster on a tab with thousands of orders.
+ */
+function readTable_(name, only) {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
   if (!sheet) throw new Error('Missing tab ' + name + '. Run setup().');
-  const values = sheet.getDataRange().getValues(), headers = values[0].map(h => String(h).trim()), id = HEADERS[name][0];
-  const idAt = headers.indexOf(id);
-  if (idAt < 0) throw new Error('Tab ' + name + ' has no "' + id + '" column.');
-  const rows = [];
+  const id = HEADERS[name][0], all = only ? null : sheet.getDataRange().getValues();
+  const headers = (all ? all[0] : sheet.getRange(1, 1, 1, Math.max(1, sheet.getLastColumn())).getValues()[0]).map(h => String(h).trim());
+  if (headers.indexOf(id) < 0) throw new Error('Tab ' + name + ' has no "' + id + '" column.');
+  const height = all ? all.length : Math.max(1, sheet.getLastRow()), columns = {}, rows = [];
+  headers.forEach((h, c) => {
+    if (!h || (only && h !== id && only.indexOf(h) < 0)) return;
+    columns[h] = all ? all.map(r => r[c]) : sheet.getRange(1, c + 1, height, 1).getValues().map(r => r[0]);
+  });
   let last = 1;
-  for (let i = 1; i < values.length; i++) {
-    if (String(values[i][idAt]).trim() === '') continue;
+  for (let i = 1; i < height; i++) {
+    const key = String(columns[id][i]).trim();
+    if (key === '') continue;
     last = i + 1;
     const row = { _row: i + 1 };
-    headers.forEach((h, c) => { if (h) row[h] = values[i][c]; });
-    row[id] = String(row[id]).trim();
+    Object.keys(columns).forEach(h => { row[h] = columns[h][i]; });
+    row[id] = key;
     rows.push(row);
   }
   return { sheet: sheet, headers: headers, rows: rows, last: last };
@@ -508,8 +570,8 @@ function cell_(header, v) {
   return v.charAt(0) === '=' ? "'" + v : v;
 }
 
-function appendRows_(name, objects) {
-  const t = readTable_(name), first = t.last + 1;
+function appendRows_(name, objects, table) {
+  const t = table || readTable_(name, []), first = t.last + 1;
   const short = first + objects.length - 1 - t.sheet.getMaxRows();
   if (short > 0) t.sheet.insertRowsAfter(t.sheet.getMaxRows(), short);
   t.headers.forEach((h, c) => {
@@ -532,7 +594,8 @@ function updateRow_(table, row, changes) {
   });
 }
 
-const now_ = () => Utilities.formatDate(new Date(), TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+const stamp_ = date => Utilities.formatDate(date, TIMEZONE, "yyyy-MM-dd'T'HH:mm:ssXXX");
+const now_ = () => stamp_(new Date());
 
 /* ==================== Login ==================== */
 
@@ -563,11 +626,14 @@ function checkToken_(token) {
 /* ==================== Admin actions ==================== */
 
 function adminList_(body) {
-  const orders = readTable_('Orders').rows.map(r => plain_('Orders', r)), latest = { orders: orders.slice(-ORDERS_SHOWN).reverse(), numbers: numbers_(orders) };
+  const orders = orders_(), counts = {};
+  orders.forEach(o => { counts[o.status] = (counts[o.status] || 0) + 1; });
+  const latest = { script: SCRIPT_VERSION, orders: orders.slice(0, ORDERS_SHOWN).map(forList_), counts: counts, numbers: numbers_(orders) };
   if (body.only === 'orders') return latest;
   const products = readTable_('Products').rows.map(product_).filter(p => body.includeArchived || p.status !== 'archived').sort(byOrder_);
   return Object.assign(latest, {
-    products: products, categories: sortedCategories_(), settings: settings_(), reviews: readTable_('Reviews').rows.map(review_),
+    products: products, categories: sortedCategories_(), settings: settings_(), private_settings: privateSettings_(),
+    reviews: readTable_('Reviews').rows.map(review_),
   });
 }
 
@@ -599,46 +665,390 @@ function numbers_(orders) {
 }
 const dayText_ = v => (v instanceof Date ? Utilities.formatDate(v, TIMEZONE, 'yyyy-MM-dd') : String(v || '').slice(0, 10));
 
-/* ==================== Orders and searches (sent by our own site only) ==================== */
+/* ==================== Orders ==================== */
 
 const text_ = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u0009\u000B-\u001F]/g, ' ').trim().slice(0, max);
 const amount_ = v => Math.min(1e9, Math.max(0, Math.round(Number(v) || 0)));
 
-function log_(body) {
-  const key = PropertiesService.getScriptProperties().getProperty('ORDER_KEY');
-  if (!key || String(body.key || '') !== key) throw apiError_('auth', 'مفتاح الطلبات غلط');
-  const lock = LockService.getScriptLock();
-  try { lock.waitLock(25000); } catch (err) { throw apiError_('busy', 'الشيت مشغول هسه، جرّب بعد ثواني'); }
-  try { return LOGS[body.action](body); } finally { lock.releaseLock(); }
+const digits_ = v => String(v == null ? '' : v).replace(/[٠-٩۰-۹]/g, d => String(d.charCodeAt(0) & 15));
+/** One form for every way to write a number: "٠٧٧٠ …", "+964 770 …", "00964770…" and "770…" all become "0770…". */
+const phone_ = v => digits_(v).replace(/\D/g, '').replace(/^(00)?9640?/, '0').replace(/^7(?=\d{9}$)/, '07');
+const pieces_ = n => (n === 1 ? 'قطعة وحدة' : n === 2 ? 'قطعتين' : n + (n % 100 >= 3 && n % 100 <= 10 ? ' قطع' : ' قطعة'));
+const iqd_ = n => String(n).replace(/\B(?=(\d{3})+$)/g, ',') + ' د.ع';
+
+/** 16 letters nobody can guess. */
+function newToken_() {
+  let out = '';
+  while (out.length < 16) {
+    Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Utilities.getUuid()).forEach(b => {
+      const n = b & 255;
+      if (n < 248 && out.length < 16) out += TOKEN_LETTERS[n % 31]; // 248 = 8 × 31, so every letter is equally likely
+    });
+  }
+  return out;
 }
 
-const LOGS = {
-  /** Same number and phone again = the same order, so its row is updated. */
+/** The customer's account: an Instagram name in small letters, a Facebook link, or the words as they were written. */
+function social_(v) {
+  const s = text_(v, 300).replace(/\s+/g, ' ').replace(/^[@\s]+/, ''), short = s.split('?')[0].trim();
+  const face = short.match(/^(?:https?:\/\/)?((?:[\w-]+\.)?(?:facebook\.com|fb\.com|fb\.me)\/\S+)$/i);
+  if (face) {
+    const id = /profile\.php$/i.test(face[1]) && s.match(/[?&]id=(\d+)/); // this kind of link is nothing without its number
+    return ('https://' + face[1] + (id ? '?id=' + id[1] : '')).slice(0, 200);
+  }
+  const insta = short.match(/^(?:https?:\/\/)?(?:[\w-]+\.)?instagram\.com\/(?:stories\/)?@?([\w.]{1,30})(?:\/.*)?$/i);
+  if (insta && !/^(p|reels?|tv|explore|share|direct|accounts)$/i.test(insta[1])) return insta[1].toLowerCase();
+  return /^[\w.]{1,30}$/.test(short) ? short.toLowerCase() : short.slice(0, 60);
+}
+
+/* ---------- the steps of an order: "2026-12-24 14:05=confirmed=سارة | …" ---------- */
+
+const who_ = v => text_(v, 30).replace(/[=|\n]/g, ' ').trim();
+const addStep_ = (history, step, who) => (history ? history + ' | ' : '') + Utilities.formatDate(new Date(), TIMEZONE, 'yyyy-MM-dd HH:mm') + '=' + step + '=' + who_(who);
+const steps_ = text => String(text || '').split('|').map(x => x.trim().split('=')).filter(x => x.length > 1).map(x => ({ at: x[0], step: x[1], who: x[2] || '' }));
+
+/* ---------- the products of an order ---------- */
+
+function productsByCode_() {
+  const out = {};
+  readTable_('Products', ['photos', 'options', 'size']).rows.map(product_).forEach(p => { out[p.code] = p; });
+  return out;
+}
+
+/**
+ * {c: code, n: name, s: size, q: quantity, u: price of one, p: photo}
+ * The photo is always one of that product's own photos, whatever was sent. A product that isn't on the site has none.
+ */
+function lines_(o) {
+  const products = productsByCode_();
+  let list = Array.isArray(o.lines) ? o.lines.slice(0, 100).filter(x => x && text_(x.n, 120)) : [];
+  if (!list.length) list = linesFromText_(o, products);
+  return list.map(x => {
+    const code = text_(x.c, 40), photos = products[code] ? products[code].photos : [];
+    return { c: code, n: text_(x.n, 120), s: tidySize_(text_(x.s, 40)), q: Math.max(1, amount_(x.q)), u: amount_(x.u), p: photos.indexOf(x.p) >= 0 ? x.p : photos[0] || '' };
+  });
+}
+
+/** The site of the launch sent only words: "name (size) × 2 = 36,000 د.ع" on each line, and "PBN-001x2, STD-001x1". Anything else gives an empty list. */
+function linesFromText_(o, products) {
+  const texts = String(o.items || '').trim().split('\n').map(x => x.trim().match(/^(.+) × (\d+) = ([\d,]+) د\.ع$/)), codes = split_(o.codes).map(x => x.match(/^(.+)x(\d+)$/));
+  if (texts.length !== codes.length || texts.some((x, i) => !x || !codes[i] || x[2] !== codes[i][2])) return [];
+  return texts.map((x, i) => {
+    const p = products[codes[i][1]], q = Number(x[2]), option = p && p.options.filter(a => x[1].slice(-a.label.length - 3) === ' (' + a.label + ')')[0];
+    return { c: codes[i][1], n: option ? x[1].slice(0, -option.label.length - 3) : x[1], s: option ? option.label : p ? p.size : '', q: q, u: Math.round(number_(x[3]) / q), p: p ? p.photos[0] || '' : '' };
+  });
+}
+
+/* ---------- saving an order ---------- */
+
+/** One order as it goes into the Sheet. The amounts are the ones our site counted: nothing is calculated here. */
+function orderRow_(o) {
+  const row = {
+    order_no: text_(o.order_no, 20), phone: phone_(text_(o.phone, 30)), name: text_(o.name, 80), gov: text_(o.gov, 30), area: text_(o.area, 200), notes: text_(o.notes, 500),
+    gift: o.gift === true, gift_note: text_(o.gift_note, 150), items: text_(o.items, 12000), codes: text_(o.codes, 3000), pieces: String(amount_(o.pieces)),
+    products_total: amount_(o.products_total), discount: amount_(o.discount), delivery: o.delivery === '' || o.delivery == null ? '' : amount_(o.delivery),
+    gift_fee: amount_(o.gift_fee), total: amount_(o.total), lang: o.lang === 'en' ? 'en' : 'ar', source: text_(o.source, 60), campaign: text_(o.campaign, 60),
+    social: social_(o.social), token: TOKEN.test(o.token) ? o.token : newToken_(),
+  };
+  const no = (message, field) => { throw apiError_('bad_order', message, field); };
+  if (!/^QS-\d{6}-\d{4}$/.test(row.order_no)) no('رقم الطلب غلط');
+  if (!row.name) no('اكتب الاسم', 'name');
+  if (!/^07\d{9}$/.test(row.phone)) no('الرقم لازم يكون 11 رقم ويبدي بـ 07', 'phone');
+  try {
+    const lines = lines_(o);
+    if (lines.length) row.lines = JSON.stringify(lines);
+  } catch (err) { console.warn(row.order_no + ' saved without photos: ' + err); } // a photo never stops an order
+  return row;
+}
+
+/**
+ * Adds one order, inside the lock. Same number and the same secret or phone = the same order sent again: nothing changes.
+ * The number alone is not enough: it has only 4 random digits, so two customers can share one.
+ */
+function addOrder_(row) {
+  const t = readTable_('Orders', ['phone', 'token', 'social']);
+  if (t.rows.some(r => r.order_no === row.order_no && (r.token === row.token || phone_(r.phone) === row.phone))) return { order_no: row.order_no, again: true };
+  if (t.rows.some(r => r.token === row.token)) row.token = newToken_(); // someone else's secret never opens two orders
+  if (!row.social) row.social = t.rows.filter(r => r.social && phone_(r.phone) === row.phone).map(r => String(r.social)).pop() || '';
+  appendRows_('Orders', [row], t);
+  return { order_no: row.order_no };
+}
+
+/** What our own server may ask, with the key we share. */
+function fromSite_(body) {
+  const key = PropertiesService.getScriptProperties().getProperty('ORDER_KEY');
+  if (!key || String(body.key || '') !== key) throw apiError_('auth', 'مفتاح الطلبات غلط');
+  return FROM_SITE[body.action](body);
+}
+
+const FROM_SITE = {
   logOrder(body) {
-    const o = body.order || {}, no = text_(o.order_no, 20), phone = text_(o.phone, 11);
-    if (!/^QS-\d{6}-\d{4}$/.test(no) || !/^07\d{9}$/.test(phone) || !text_(o.name, 80)) throw apiError_('bad_order', 'الطلب ناقص');
-    const row = {
-      name: text_(o.name, 80), gov: text_(o.gov, 30), area: text_(o.area, 200), notes: text_(o.notes, 500),
-      gift: o.gift === true, gift_note: text_(o.gift_note, 150), items: text_(o.items, 4000), codes: text_(o.codes, 1500), pieces: String(amount_(o.pieces)),
-      products_total: amount_(o.products_total), discount: amount_(o.discount), delivery: o.delivery === '' || o.delivery == null ? '' : amount_(o.delivery),
-      gift_fee: amount_(o.gift_fee), total: amount_(o.total), lang: o.lang === 'en' ? 'en' : 'ar',
-      source: text_(o.source, 60), campaign: text_(o.campaign, 60), updated_at: now_(),
-    };
-    const t = readTable_('Orders'), same = t.rows.filter(r => r.order_no === no && String(r.phone).trim() === phone)[0];
-    if (same) updateRow_(t, same._row, row);
-    else appendRows_('Orders', [Object.assign({ order_no: no, phone: phone, status: 'new', created_at: now_() }, row)]);
-    return { order_no: no };
+    const row = orderRow_(body.order || {}), sent = Number(body.at), now = Date.now();
+    // An order that had to wait on our server keeps the time it was really sent.
+    Object.assign(row, { status: 'new', created_at: stamp_(new Date(sent > now - 8 * 86400000 && sent < now ? sent : now)), updated_at: now_() });
+    const saved = locked_(25000, () => addOrder_(row));
+    if (!saved.again) mail_('طلب جديد', [pieces_(Number(row.pieces)), iqd_(row.total), row.gov].join('، '));
+    return saved;
   },
 
   logSearch(body) {
     const term = text_(body.term, 40).toLowerCase(), day = now_().slice(0, 10);
     if (term.length < 3) throw apiError_('bad_term', 'كلمة قصيرة');
-    const t = readTable_('Searches'), same = t.rows.filter(r => dayText_(r.day) === day && String(r.term) === term)[0];
-    if (same) updateRow_(t, same._row, { count: (Number(same.count) || 0) + 1 });
-    else appendRows_('Searches', [{ day: day, term: term, count: 1 }]);
-    return {};
+    return locked_(25000, () => {
+      const t = readTable_('Searches'), same = t.rows.filter(r => dayText_(r.day) === day && String(r.term) === term)[0];
+      if (same) updateRow_(t, same._row, { count: (Number(same.count) || 0) + 1 });
+      else appendRows_('Searches', [{ day: day, term: term, count: 1 }], t);
+      return {};
+    });
+  },
+
+  /**
+   * The customer's own page, by its secret address. Anyone with the link can open it, so this list is everything that may leave:
+   * never the phone, address, notes, account, team note, who did what, or earlier returns.
+   */
+  orderPage(body) {
+    if (!TOKEN.test(body.token)) throw apiError_('not_found', 'ما لگينا الطلب');
+    const o = order_(findOrder_({ order_token: body.token }).row), last = o.history[o.history.length - 1], keep = Number(privateSettings_().order_page_days);
+    const since = new Date(last ? last.at.replace(' ', 'T') + ':00+03:00' : o.created_at).getTime();
+    if (keep > 0 && Date.now() - since > keep * 86400000) return { ended: true };
+    return { order: {
+      order_no: o.order_no, created_at: o.created_at, status: o.status, steps: o.history.map(x => ({ at: x.at, step: x.step })),
+      gift: o.gift, name: o.gift ? '' : firstName_(o.name), // a gift order holds the name of the person who gets it
+      lines: o.lines, items: o.lines.length ? '' : o.items, pieces: Number(o.pieces) || 0,
+      products_total: o.products_total, discount: o.discount, delivery: o.delivery, gift_fee: o.gift_fee, total: o.total,
+      lang: o.lang, days: o.status === 'shipped' ? forPlace_(settings_().delivery_days, o.gov) : '',
+    } };
   },
 };
+
+/** What we call the customer: the first word, or the first two after عبد، أبو، أم، ابن، بنت. */
+function firstName_(name) {
+  const words = String(name || '').trim().split(/\s+/);
+  return words.slice(0, /^(عبد|[أا]بو|[أا]م|[إا]بن|بنت)$/.test(words[0]) ? 2 : 1).join(' ');
+}
+
+/** "نينوى=1-2; *=2-4" and a governorate → "1-2" */
+function forPlace_(text, gov) {
+  const all = {};
+  String(text || '').split(/[;؛\n]/).forEach(x => { const at = x.indexOf('='); if (at > 0) all[x.slice(0, at).trim()] = x.slice(at + 1).trim(); });
+  return all[gov] || all['*'] || '';
+}
+
+/* ---------- orders in the admin ---------- */
+
+/** A row as the admin and the order page use it: steps and products as lists. */
+function order_(row) {
+  const o = plain_('Orders', row);
+  o.history = steps_(o.history);
+  try { o.lines = JSON.parse(o.lines || '[]'); } catch (err) { o.lines = []; } // someone changed the cell by hand
+  return o;
+}
+
+/** Every order, newest first. returned_before = how many earlier orders with the same phone number came back. */
+function orders_() {
+  const list = readTable_('Orders').rows.map(order_).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)), back = {};
+  list.forEach(o => {
+    const phone = phone_(o.phone);
+    if (back[phone]) o.returned_before = back[phone];
+    if (o.status === 'returned') back[phone] = (back[phone] || 0) + 1;
+  });
+  return list.reverse();
+}
+
+/** The list needs no products: they come when an order is opened. */
+const forList_ = o => { const out = Object.assign({}, o); delete out.lines; return out; };
+/** Two customers can share a number, so it needs the order's secret, or the phone. (An admin request's own "token" is the login.) */
+const isOrder_ = (o, id) => (id.order_token ? o.token === String(id.order_token) : o.order_no === String(id.order_no) && phone_(o.phone) === phone_(id.phone));
+
+/** One row by its secret, or by number and phone, without reading the whole tab. */
+function findOrder_(id) {
+  const t = readTable_('Orders', ['phone', 'token']), hit = t.rows.filter(r => isOrder_(r, id))[0];
+  if (!hit) throw apiError_('not_found', 'ما لگينا الطلب');
+  const values = t.sheet.getRange(hit._row, 1, 1, t.headers.length).getValues()[0], row = { _row: hit._row };
+  t.headers.forEach((h, c) => { if (h) row[h] = values[c]; });
+  return { t: t, row: row };
+}
+
+/** One spelling for the letters people mix up, like the search on the site. */
+const simple_ = v => digits_(v).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640@]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+
+/** The orders that fit: q (name, phone, account, order number or product), status, from and to (days). Newest first. */
+function findOrders_(body) {
+  const q = simple_(text_(body.q, 100)), words = q.split(/\s+/).filter(String), from = text_(body.from, 10), to = text_(body.to, 10);
+  const plain = /^[\d\s()+-]+$/.test(q) ? q.replace(/\D/g, '') : '', number = phone_(plain);
+  return orders_().filter(o => {
+    const day = o.created_at.slice(0, 10);
+    if ((body.status && o.status !== body.status) || (from && day < from) || (to && day > to)) return false;
+    if (plain) return phone_(o.phone).indexOf(number) >= 0 || o.order_no.replace(/\D/g, '').indexOf(plain) >= 0;
+    const text = simple_([o.name, o.phone, o.social, o.order_no, o.items, o.codes].join(' '));
+    return words.every(w => text.indexOf(w) >= 0);
+  });
+}
+
+/** Nothing here changes the Sheet, so nobody waits for anybody. */
+const READS = {
+  adminList: adminList_,
+
+  /** Our server asks this before it adds, shows or removes a phone that gets the alerts. */
+  checkLogin() { return { script: SCRIPT_VERSION }; },
+
+  getOrder(body) {
+    const o = orders_().filter(x => isOrder_(x, body))[0];
+    if (!o) throw apiError_('not_found', 'ما لگينا الطلب');
+    return { order: o };
+  },
+
+  searchOrders(body) {
+    const hits = findOrders_(body);
+    return { orders: hits.slice(0, ORDERS_SHOWN).map(forList_), total: hits.length };
+  },
+
+  exportOrders(body) {
+    return { columns: EXPORTED, rows: findOrders_(body).map(o => EXPORTED.map(h => o[h])) };
+  },
+};
+
+const ORDER_WRITES = {
+  /** Every step stays in the history, going back too. Pressing the same step twice writes it once. */
+  setOrderStatus(body) {
+    if (ORDER_STATUS.indexOf(body.status) < 0) throw apiError_('bad_value', 'قيمة غلط: status');
+    const { t, row } = findOrder_(body), changes = row.status === body.status ? {} : { status: body.status, history: addStep_(row.history, body.status, body.who), updated_at: now_() };
+    updateRow_(t, row._row, changes);
+    return { order_no: row.order_no, status: body.status, order: order_(Object.assign(row, changes)) };
+  },
+
+  /** What the team may correct. Products, governorate and money stay as the customer sent them. */
+  editOrder(body) {
+    const input = body.changes || {}, changes = {}, { t, row } = findOrder_(body);
+    if ('name' in input && !(changes.name = text_(input.name, 80))) throw apiError_('bad_order', 'اكتب الاسم', 'name');
+    if ('phone' in input && !/^07\d{9}$/.test(changes.phone = phone_(input.phone))) throw apiError_('bad_order', 'الرقم لازم يكون 11 رقم ويبدي بـ 07', 'phone');
+    if ('told' in input && ORDER_STATUS.indexOf(changes.told = input.told) < 0) throw apiError_('bad_value', 'قيمة غلط: told');
+    if ('area' in input) changes.area = text_(input.area, 200);
+    if ('notes' in input) changes.notes = text_(input.notes, 500);
+    if ('social' in input) changes.social = social_(input.social);
+    if ('team_note' in input) changes.team_note = text_(input.team_note, 500);
+    if (Object.keys(changes).length) changes.updated_at = now_();
+    updateRow_(t, row._row, changes);
+    return { order: order_(Object.assign(row, changes)) };
+  },
+
+  /** An order from a chat or a call, written by the team. The customer already said yes, so it starts as confirmed. No alert. */
+  saveChatOrder(body) {
+    const o = body.order || {}, row = orderRow_(o), now = now_();
+    if (CHAT_SOURCES.indexOf(row.source) < 0) throw apiError_('bad_order', 'اختار منين إجا الطلب', 'source');
+    if (GOVERNORATES.indexOf(row.gov) < 0) throw apiError_('bad_order', 'اختار المحافظة', 'gov');
+    if (!row.items) throw apiError_('bad_order', 'أضف منتج واحد بالأقل', 'items');
+    addOrder_(Object.assign(row, { status: 'confirmed', history: addStep_('', 'confirmed', body.who), team_note: text_(o.team_note, 500), created_at: now, updated_at: now }));
+    return { order: order_(findOrder_({ order_no: row.order_no, phone: row.phone }).row) };
+  },
+};
+
+/* ==================== The team's own settings ==================== */
+
+/** Before setup has made the tab, the start values count. Empty means switched off. */
+function privateSettings_() {
+  const out = {};
+  SEED_PRIVATE.forEach(s => { out[s[0]] = s[1]; });
+  if (SpreadsheetApp.getActiveSpreadsheet().getSheetByName('PrivateSettings')) {
+    readTable_('PrivateSettings').rows.forEach(r => { if (r.key in out) out[r.key] = String(r.value == null ? '' : r.value).trim(); });
+  }
+  return out;
+}
+
+/* ==================== The timer: every 30 minutes ==================== */
+
+/** Each job stands alone, so one that fails never stops the others. Only the saving of an order takes the lock. */
+function tick() {
+  [collectLate_, remind_, nightlyCopy_].forEach(job => { try { job(); } catch (err) { console.error(job.name + ': ' + err); } });
+}
+
+/** Asks our own server, with the key we share. null = no good answer, for example from an older site. */
+function askSite_(path, body) {
+  try {
+    const key = PropertiesService.getScriptProperties().getProperty('ORDER_KEY');
+    const res = UrlFetchApp.fetch(SITE_URL + path, {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(Object.assign({ key: key }, body)), muteHttpExceptions: true, followRedirects: false,
+    });
+    const answer = JSON.parse(res.getContentText());
+    return answer.ok ? answer : null;
+  } catch (err) { console.warn(path + ': ' + err); return null; }
+}
+function siteAnswers_() {
+  try { return UrlFetchApp.fetch(SITE_URL + '/api/catalog', { muteHttpExceptions: true }).getResponseCode() === 200; } catch (err) { return false; }
+}
+
+/** The same alert by email, when there is an address. It never says who the customer is. */
+function mail_(title, text) {
+  const to = privateSettings_().alert_email;
+  if (!to) return false;
+  try { MailApp.sendEmail(to, title, text + '\n\n' + SITE_URL + '/admin', { name: 'QStore' }); return true; } catch (err) { console.warn('Email: ' + err); return false; }
+}
+
+/** Orders that Google didn't save in time wait on our server for 7 days. */
+function collectLate_() {
+  const waiting = askSite_('/api/late', {}), saved = [];
+  (waiting ? waiting.orders : []).forEach(x => {
+    try { FROM_SITE.logOrder(x); saved.push(x.id); } catch (err) { console.error('Late order ' + x.id.slice(0, 19) + ': ' + err); }
+  });
+  if (saved.length) askSite_('/api/late', { saved: saved });
+}
+
+/** "23-9" → [23, 9]. Anything else → null. */
+function hours_(text) {
+  const m = String(text || '').match(/^(\d{1,2})-(\d{1,2})$/);
+  return m && m[1] < 24 && m[2] < 24 ? [Number(m[1]), Number(m[2])] : null;
+}
+function isQuiet_(text) {
+  const h = hours_(text), now = Number(Utilities.formatDate(new Date(), TIMEZONE, 'H'));
+  return !!h && (h[0] <= h[1] ? now >= h[0] && now < h[1] : now >= h[0] || now < h[1]);
+}
+
+/** While orders wait for our answer: one reminder, then silence for 2 hours. */
+function remind_() {
+  const s = privateSettings_(), wait = Number(s.alert_wait_minutes), now = Date.now(), props = PropertiesService.getScriptProperties();
+  if (!(wait > 0) || isQuiet_(s.alert_quiet) || now - Number(props.getProperty('LAST_REMINDER') || 0) < 2 * 3600000) return;
+  const waiting = readTable_('Orders', ['created_at', 'status']).rows.map(r => plain_('Orders', r))
+    .filter(o => o.status === 'new' && new Date(o.created_at).getTime() <= now - wait * 60000).map(o => o.created_at).sort();
+  if (!waiting.length) return;
+  const oldest = waiting[0], time = oldest.slice(11, 16), day = oldest.slice(0, 10) === now_().slice(0, 10) ? '' : oldest.slice(8, 10) + '/' + oldest.slice(5, 7);
+  const rung = askSite_('/api/notify', { kind: 'wait', n: waiting.length, time: time, day: day });
+  const mailed = mail_('طلبات تنتظر التأكيد: ' + waiting.length, 'أقدمها من الساعة ' + time + (day ? ' يوم ' + day : ''));
+  if ((rung && rung.phones > 0) || mailed) props.setProperty('LAST_REMINDER', String(now));
+}
+
+/* ==================== Copies of the Sheet ==================== */
+
+/** Once a night, after 03:00. If a night fails, the next run tries again. */
+function nightlyCopy_() {
+  const props = PropertiesService.getScriptProperties(), now = new Date(), day = Utilities.formatDate(now, TIMEZONE, 'yyyy-MM-dd');
+  if (Number(Utilities.formatDate(now, TIMEZONE, 'H')) < 3 || props.getProperty('LAST_COPY') === day) return;
+  copySheet_(SHEET_NAME + ' ' + day);
+  props.setProperty('LAST_COPY', day);
+}
+
+function copyFolder_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('BACKUPS_FOLDER_ID');
+  if (id) { try { const folder = DriveApp.getFolderById(id); if (!folder.isTrashed()) return folder; } catch (err) { /* it is gone: a new one */ } }
+  const folder = DriveApp.createFolder('QStore Backups'); // private, like the Sheet
+  props.setProperty('BACKUPS_FOLDER_ID', folder.getId());
+  return folder;
+}
+
+/** The whole Sheet, as a copy in our private folder. The last 14 stay. Older ones go to the Drive bin, but only copies that this script made and wrote down. */
+function copySheet_(name) {
+  const props = PropertiesService.getScriptProperties(), folder = copyFolder_(), made = JSON.parse(props.getProperty('BACKUPS') || '[]');
+  const there = folder.getFilesByName(name);
+  let file = null; // made a moment ago, by a run that was stopped before it wrote it down
+  while (!file && there.hasNext()) { const found = there.next(); if (!found.isTrashed()) file = found; }
+  const id = (file || DriveApp.getFileById(SpreadsheetApp.getActiveSpreadsheet().getId()).makeCopy(name, folder)).getId();
+  const all = made.filter(x => x !== id).concat(id), old = all.slice(0, -COPIES_KEPT);
+  props.setProperty('BACKUPS', JSON.stringify(all)); // written down first, so a copy is never forgotten
+  const stuck = old.filter(x => { try { DriveApp.getFileById(x).setTrashed(true); return false; } catch (err) { return true; } }).slice(-20);
+  if (old.length) props.setProperty('BACKUPS', JSON.stringify(stuck.concat(all.slice(-COPIES_KEPT))));
+}
+
+/* ==================== Photos and products ==================== */
+
 
 function uploadPhoto_(body) {
   if (!/^image\/(webp|jpeg|png)$/.test(body.mimeType)) throw apiError_('bad_photo', 'نوع الصورة ما مدعوم');
@@ -799,24 +1209,19 @@ const WRITES = {
       const ok = { percent: /^\d{1,2}$/, tiers: /^\d+=\d+(; \d+=\d+)*$/, third_free: /^\d{0,2}$/ }[type];
       if (type && !ok.test(value)) throw apiError_('bad_offer', { percent: 'قيمة العرض: نسبة مثل 20', tiers: 'قيمة العرض: مثل 3=3000; 4=6000', third_free: 'قيمة العرض: فارغة، أو 1 لقطعة وحدة بالطلب' }[type], 'offer_value');
     }
-    const t = readTable_('Settings'), known = SEED_SETTINGS.map(s => s[0]), add = [];
-    Object.keys(input).filter(k => known.indexOf(k) >= 0).forEach(key => {
-      const value = typeof input[key] === 'boolean' ? String(input[key]).toUpperCase() : input[key];
-      const row = t.rows.filter(r => r.key === key)[0];
-      if (row) updateRow_(t, row._row, { value: value });
-      else add.push({ key: key, value: value });
+    [['Settings', SEED_SETTINGS], ['PrivateSettings', SEED_PRIVATE]].forEach(([tab, seed]) => {
+      const known = seed.map(s => s[0]), mine = Object.keys(input).filter(k => known.indexOf(k) >= 0), add = [];
+      if (!mine.length) return;
+      const t = readTable_(tab);
+      mine.forEach(key => {
+        const value = typeof input[key] === 'boolean' ? String(input[key]).toUpperCase() : input[key];
+        const row = t.rows.filter(r => r.key === key)[0];
+        if (row) updateRow_(t, row._row, { value: value });
+        else add.push({ key: key, value: value });
+      });
+      if (add.length) appendRows_(tab, add);
     });
-    if (add.length) appendRows_('Settings', add);
-    return { settings: settings_() };
-  },
-
-  /** Two different customers can share an order number, so the phone is needed too. */
-  setOrderStatus(body) {
-    if (ORDER_STATUS.indexOf(body.status) < 0) throw apiError_('bad_value', 'قيمة غلط: status');
-    const t = readTable_('Orders'), row = t.rows.filter(r => r.order_no === String(body.order_no) && String(r.phone).trim() === String(body.phone))[0];
-    if (!row) throw apiError_('not_found', 'ما لگينا: ' + body.order_no);
-    updateRow_(t, row._row, { status: body.status, updated_at: now_() });
-    return { order_no: row.order_no, status: body.status };
+    return { settings: settings_(), private_settings: privateSettings_() };
   },
 
   saveReview(body) {
@@ -872,6 +1277,14 @@ function checkSetting_(key, value) {
     case 'instagram_url': case 'facebook_url': case 'tiktok_url': case 'how_video_url':
       return /^https:\/\//.test(v) ? v : 'https://' + v.replace(/^http:\/\//, '').replace(/^\/+/, '');
     case 'meta_pixel_id': return /^\d{5,20}$/.test(v) ? v : no('رقم البكسل أرقام فقط');
+    case 'alert_wait_minutes': return /^\d{1,4}$/.test(v) ? v : no('اكتب عدد الدقائق فقط. مثال: 60');
+    case 'order_page_days': return /^\d{1,3}$/.test(v) ? v : no('اكتب عدد الأيام فقط. مثال: 60');
+    case 'alert_quiet': { const n = v.replace(/\s/g, ''); return hours_(n) ? n : no('من ساعة إلى ساعة، من 0 إلى 23. مثال: \u206623-9\u2069'); }
+    case 'alert_email': return /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v) ? v : no('إيميل واحد فقط. مثال: name@gmail.com');
+    case 'team_names': {
+      const names = v.split(/[|،,\n]/).map(who_).filter(String);
+      return names.length <= 12 ? names.join(' | ') : no('12 اسم بالكثير. مثال: سارة | علي');
+    }
   }
   return v;
 }

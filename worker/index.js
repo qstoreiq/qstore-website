@@ -1,6 +1,7 @@
 // The small server in front of the site (Cloudflare Worker "qstore").
 // Only the paths in wrangler.jsonc > run_worker_first come here. Everything else is a plain file and free.
 import { APPS_SCRIPT_URL, SITE_URL } from '../public/assets/js/config.js';
+import { ring, phones, publicKey } from './push.js';
 
 const MAX_AGE = 60_000; // a catalog copy older than this is refreshed in the background
 const SHARE_IMAGE = '/assets/img/share.jpg';
@@ -12,6 +13,9 @@ export default {
       if (path === '/api/catalog') return await catalogResponse(url, env, ctx);
       if (path === '/api/order') return await order(request, env, ctx);
       if (path === '/api/miss') return await miss(request, env, ctx);
+      if (path === '/api/push') return await team(request, url, env);
+      if (path === '/api/late') return await late(request, url, env);
+      if (path === '/api/notify') return await notify(request, url, env);
       if (path.startsWith('/img/')) return await linkPicture(url, env, ctx);
       if (path.startsWith('/p/') || path.startsWith('/c/')) return await page(request, url, env, ctx);
       if (path === '/sitemap.xml') return await sitemap(url, env, ctx);
@@ -195,19 +199,24 @@ async function allowed(request, env, visitor, kind) {
   return one.success && many.success;
 }
 
-/** Google is slow at times, so try again before giving up. The customer never waits for this. */
+async function askScript(env, body) {
+  const res = await fetch(scriptUrl(env), { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: AbortSignal.timeout(12_000) });
+  return res.json();
+}
+
+/** Google is slow at times, so try again before giving up. → its answer, or null when nothing was saved. The customer never waits for this. */
 async function toSheet(env, body) {
-  if (!env.ORDER_KEY) { console.error('ORDER_KEY is not set: nothing was saved'); return; }
+  if (!env.ORDER_KEY) { console.error('ORDER_KEY is not set: nothing was saved'); return null; }
   for (let i = 0; i < 3; i++) {
+    if (i) await scheduler.wait(1000 * i);
     try {
-      const res = await fetch(scriptUrl(env), { method: 'POST', body: JSON.stringify({ ...body, key: env.ORDER_KEY }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: AbortSignal.timeout(12_000) });
-      const answer = await res.json();
-      if (answer.ok) return;
-      if (answer.error !== 'busy' && answer.error !== 'server') { console.error('Sheet refused:', body.action, answer.error); return; }
+      const answer = await askScript(env, { ...body, key: env.ORDER_KEY });
+      if (answer.ok) return i ? { ...answer, again: false } : answer; // "again" on a later try: it was our own first try that got through
+      if (answer.error !== 'busy' && answer.error !== 'server') { console.error('Sheet refused:', body.action, answer.error); return null; }
     } catch (err) { console.warn('Sheet, try', i + 1, err.message); }
-    await scheduler.wait(1000 * (i + 1));
   }
   console.error('Not saved in the Sheet:', body.action);
+  return null;
 }
 
 /** The same checks as the form on the site. */
@@ -218,13 +227,97 @@ export function badOrder(o) {
 }
 
 async function order(request, env, ctx) {
-  const [o, status] = await readBody(request, new URL(request.url), 20_000);
+  const url = new URL(request.url), [o, status] = await readBody(request, url, 40_000);
   if (!o) return json({ ok: false }, status);
   if (badOrder(o)) return json({ ok: false, error: 'bad_order' }, 400);
   if (!await allowed(request, env, o.visitor, 'order')) return json({ ok: false, error: 'slow_down' }, 429);
   const { visitor, ...row } = o;
-  ctx.waitUntil(toSheet(env, { action: 'logOrder', order: row }));
+  ctx.waitUntil(saveAndRing(url, env, row));
   return json({ ok: true }, 202);
+}
+
+const LETTERS = '23456789abcdefghjkmnpqrstuvwxyz', TOKEN = /^[2-9a-hjkmnp-z]{16}$/, LATE = /^late:QS-\d{6}-\d{4}:[2-9a-hjkmnp-z]{16}$/;
+
+/** Runs after the customer got the answer. Cloudflare stops it after 30 seconds, so what isn't saved after 8 is written down here first. */
+async function saveAndRing(url, env, row) {
+  if (!TOKEN.test(row.token)) row.token = await tokenFor(env, row);
+  const at = Date.now(), name = `late:${row.order_no}:${row.token}`, first = await firstTime(url, name);
+  const saving = toSheet(env, { action: 'logOrder', order: row, at });
+  const answer = await Promise.race([saving, scheduler.wait(8000)]);
+  if (answer) {
+    if (first && !answer.again) await ring(env, 'new', row);
+    return;
+  }
+  // The script collects it within 30 minutes. A week is the longest we keep it.
+  try { await env.KV.put(name, JSON.stringify({ order: row, at }), { expirationTtl: 7 * 86400 }); } catch (err) { console.error('Late order not kept:', err.message); }
+  if (first) await ring(env, 'late', row);
+  if (await saving) await env.KV.delete(name);
+}
+
+/** The secret of an order from a page that doesn't make one. The same order gets the same secret, however often it is sent. */
+async function tokenFor(env, row) {
+  const text = new TextEncoder(), key = await crypto.subtle.importKey('raw', text.encode(env.ORDER_KEY || crypto.randomUUID()), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const hash = new Uint8Array(await crypto.subtle.sign('HMAC', key, text.encode(`${row.order_no} ${row.phone}`)));
+  return Array.from(hash.slice(0, 16), n => LETTERS[n % LETTERS.length]).join('');
+}
+
+/** false when this order was here before: the customer pressed send again, or the phone sent it twice. */
+async function firstTime(url, name) {
+  const key = new Request(new URL(`/__${name}`, url));
+  if (await caches.default.match(key)) return false;
+  await caches.default.put(key, new Response('', { headers: { 'Cache-Control': 'public, max-age=604800' } }));
+  return true;
+}
+
+/* ---------- Only for our script in Google, with the key we share ---------- */
+
+/** Takes the same time for every wrong key, so nobody can guess it letter by letter. */
+async function sameKey(env, key) {
+  const hash = text => crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text || '')));
+  const [a, b] = await Promise.all([hash(key), hash(env.ORDER_KEY)]);
+  return Boolean(env.ORDER_KEY) && crypto.subtle.timingSafeEqual(a, b);
+}
+async function fromScript(request, url, env) {
+  const [body, status] = await readBody(request, url, 10_000);
+  if (!body) return [null, json({ ok: false }, status)];
+  return await sameKey(env, body.key) ? [body] : [null, json({ ok: false, error: 'auth' }, 403)];
+}
+
+/** The orders that Google didn't save in time. The script saves them, then says which ones we can let go. */
+async function late(request, url, env) {
+  const [body, refused] = await fromScript(request, url, env);
+  if (!body) return refused;
+  if (Array.isArray(body.saved)) {
+    await Promise.all(body.saved.filter(name => LATE.test(name)).slice(0, 40).map(name => env.KV.delete(name)));
+    return json({ ok: true });
+  }
+  const { keys } = await env.KV.list({ prefix: 'late:', limit: 40 }); // the rest comes with the next run
+  const orders = await Promise.all(keys.map(async ({ name }) => { const kept = await env.KV.get(name, 'json'); return kept && { id: name, ...kept }; }));
+  return json({ ok: true, orders: orders.filter(Boolean) });
+}
+
+/** The reminder that orders are waiting. → how many phones rang. */
+async function notify(request, url, env) {
+  const [body, refused] = await fromScript(request, url, env);
+  if (!body) return refused;
+  const { kind, n, time, day = '' } = body;
+  if (kind !== 'wait' || !(n > 0) || !/^\d\d:\d\d$/.test(time) || !/^(\d\d\/\d\d)?$/.test(day)) return json({ ok: false, error: 'bad_value' }, 400);
+  return json({ ok: true, phones: await ring(env, 'wait', { n, time, day }) });
+}
+
+/* ---------- The phones that get the alerts: only with a valid admin login ---------- */
+
+async function team(request, url, env) {
+  if (!env.VAPID_PRIVATE) return json({ ok: false, error: 'off', message_ar: 'التنبيه بعده ما جاهز بالموقع.' }, 503);
+  if (request.method === 'GET') return json({ ok: true, key: publicKey(env) }); // the public half: every phone needs it
+  const [body, status] = await readBody(request, url, 4000);
+  if (!body) return json({ ok: false }, status);
+  const { success } = await env.ADDRESS_LIMIT.limit({ key: `push:${request.headers.get('CF-Connecting-IP') || 'unknown'}` });
+  if (!success) return json({ ok: false, error: 'slow_down', message_ar: 'هواية محاولات. جرّب بعد دقيقة.' }, 429);
+  let login; // only the script knows the logins
+  try { login = await askScript(env, { action: 'checkLogin', token: String(body.token || '') }); } catch (err) { console.warn('Login check:', err.message); }
+  if (login?.ok) return json(await phones(env, !isLive(url), body));
+  return login?.error === 'auth' ? json({ ok: false, error: 'auth' }, 401) : json({ ok: false, error: 'busy', message_ar: 'گوگل ما جاوب. جرّب بعد شوية.' }, 503);
 }
 
 async function miss(request, env, ctx) {

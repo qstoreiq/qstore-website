@@ -12,7 +12,7 @@ This is a separate project from "QStore Stock" (the inventory app described in a
 4. Site files live in `public/` and use root URLs such as `/assets/js/ui.js`. Everything outside `public/` is never served.
 5. Arabic + RTL by default. CSS logical properties only, never left/right for layout. Directional icons get class `flip`.
 6. Design at 375px first. Inputs ≥ 16px, tap targets ≥ 44px, `100dvh`, safe-area insets.
-7. No secrets in the repo (it is public): no phone numbers, customer data, passwords or keys. Admin password, token secret and `ORDER_KEY` live in Apps Script Script Properties; the Worker's copy of `ORDER_KEY` is a wrangler secret.
+7. No secrets in the repo (it is public): no phone numbers, customer data, passwords or keys. Admin password, token secret and `ORDER_KEY` live in Apps Script Script Properties; the Worker's copy of `ORDER_KEY`, and `VAPID_PRIVATE` for the alerts, are wrangler secrets.
 8. Never hard-delete products: "delete" = `status: archived`. Never delete or rename a tab, column, product, code or photo. Only add.
 9. Never copy assets, text or code from the reference site (sulayman-roastery.com).
 10. Never invent business facts (reviews, numbers, prices, delivery times, claims). They come from the Settings tab. An empty setting hides its feature.
@@ -22,12 +22,13 @@ This is a separate project from "QStore Stock" (the inventory app described in a
 14. WhatsApp orders are always in Arabic, no emojis or arrows. `send()` in `cart.js` stays synchronous (iPhone blocks WhatsApp otherwise).
 15. All money comes from `quote()` in `pricing.js`: product page, cart, saved order and WhatsApp text.
 16. The same Cloudflare account holds other projects. Never read, change, deploy to or name them. Never give anyone a `workers.dev` address.
-17. The Sheet holds customers' names and phones: never share it by link. The public catalog never contains anything from `Orders` or `Searches`.
+17. The Sheet holds customers' names and phones: never share it by link. The public catalog never contains anything from `Orders`, `Searches` or `PrivateSettings`. Alerts and emails never hold a name, phone, address, note or account.
 
 ## File map
 - `public/index.html`: home. The hero, its artwork and the four trust points are in the HTML in both languages (`.ar` / `.en` spans); `home.js` fills the rest
 - `public/category.html` (`/c/<slug>`), `all.html` (`/all`), `product.html` (`/p/<CODE>`), `gifts.html`, `about.html`, `delivery.html`, `faq.html`, `privacy.html`, `404.html`: thin shells
 - `public/admin.html` + `admin.js` + `admin-text.js` (its own texts, never loaded by customers): owner's page. `api()` re-asks for the password when the session ends, then repeats the request. Views are hidden, not destroyed, so typed text survives
+- `public/admin.webmanifest` + `admin-sw.js`: the admin as an app on the team's phones. The service worker only shows alerts and opens the order, it never stores pages
 - `public/styleguide.html`: every component, AR + EN (noindex)
 - `public/assets/css/styles.css`: tokens, then components (numbered sections)
 - `public/assets/js/`
@@ -39,12 +40,14 @@ This is a separate project from "QStore Stock" (the inventory app described in a
   - `ui.js`: header, footer, menu, cards, drawer, toast, `startPage()`, favorites, search overlay
   - `cart.js`: cart, 2-step drawer, order message, saving the order
   - `track.js`: where a visitor came from (7 days) and the Meta Pixel
+  - `admin-alert.js`: switches the alert on and off for this one phone
   - `home.js`, `category.js`, `product.js`, `quiz.js`, `gifts.js`, `page.js`, `notfound.js`: one per page
 - `public/_headers`: how long phones keep fonts and pictures
 - `index.html`, `category.html`, `product.html`, `admin.html`, `404.html` in the root: only send the old GitHub address to the new one. The shop is in `public/`
-- `worker/index.js`: catalog copy, link previews (`/p/`, `/c/`), photos (`/img/`), orders, missed searches, sitemap, redirects of old addresses
+- `worker/index.js`: catalog copy, link previews (`/p/`, `/c/`), photos (`/img/`), orders, orders Google didn't save in time (KV `late:`), missed searches, sitemap, redirects of old addresses
+- `worker/push.js`: the alerts: their texts, encryption, and the list of phones (KV `push`)
 - `wrangler.jsonc`: Worker settings
-- `apps-script/Code.gs`: the whole backend
+- `apps-script/Code.gs`: the whole backend. `SCRIPT_VERSION` goes into the catalog as `script`: the site hides what an older script can't do. `tick` runs every 30 minutes
 - `SETUP.md`: owner's guide
 - `notes/` and the prompt file: private, ignored by git. Tests live in `notes/test/`
 
@@ -105,7 +108,7 @@ Note: the owner later chose a flying Qman (`qman.webp`); use that one everywhere
 ## Deploy
 1. The shop is live: `wrangler deploy` from this folder reaches customers at once. Do it only after the owner says "go", and only for the Worker `qstore`. wrangler lives in `~/.qstore-tools/node_modules/.bin/`.
 2. A private look first: `wrangler versions upload`. Give its link to the owner only, never write it in a file. It saves real orders in the real Sheet.
-3. `ORDER_KEY` is a Secret in Cloudflare. A deploy keeps it. Never put it in `wrangler.jsonc`.
+3. `ORDER_KEY` and `VAPID_PRIVATE` are Secrets in Cloudflare. A deploy keeps them. Never put them in `wrangler.jsonc`. After a new `VAPID_PRIVATE`, the alert has to be switched off and on again on every phone.
 4. After a deploy, push `main` too, so GitHub holds what is live. The pages in the root of `main` run the old GitHub address: they only redirect.
 5. The first photos of `/c/` and `/p/` are also named in `worker/index.js` (`preloadPhoto`). Keep their sizes and order the same as in `ui.js`, `product.js` and `recommended()`.
 6. Going back: `SETUP.md`, part 5.

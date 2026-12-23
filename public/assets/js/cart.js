@@ -15,6 +15,7 @@ let lines = [];
 let products = [], categories = [], settings = {};
 // Kept while the page is open, not reused for the next order.
 let notes = '', gift = { on: false, note: '', hidePrice: true };
+let sent = { text: '', number: '' }; // the order that was sent last
 
 const count = () => lines.reduce((n, l) => n + l.qty, 0);
 function loadLines() {
@@ -249,7 +250,9 @@ function send() {
     toTop();
     return;
   }
-  const number = orderNumber(), q = sum(customer.gov);
+  const q = sum(customer.gov), text = orderMessage('', customer, q);
+  if (text !== sent.text) sent = { text, number: orderNumber() }; // sent again without a change: still the same order
+  const { number } = sent;
   orderText = orderMessage(number, customer, q);
   const url = waUrl(orderText);
   saveOrder(number, customer, q);
@@ -299,7 +302,7 @@ function onClick(e) {
   else if (hit('[data-step1]')) { showProducts(); toTop(); }
   else if (hit('[data-send]')) send();
   else if (hit('[data-copy-order]')) copyText(orderText);
-  else if (hit('[data-empty]')) { lines = []; notes = ''; gift = { on: false, note: '', hidePrice: true }; saveLines(); showProducts(); }
+  else if (hit('[data-empty]')) { lines = []; notes = ''; gift = { on: false, note: '', hidePrice: true }; sent = {}; saveLines(); showProducts(); }
 }
 
 /** delivery = go straight to the second step ("order now"). */

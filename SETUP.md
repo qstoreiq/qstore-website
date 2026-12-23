@@ -49,9 +49,9 @@ Your products, photos and password stay as they are. The first thing the script 
 
 1. Open the Sheet "QStore Website" on the computer > **Extensions > Apps Script**.
 2. Click inside the code, select all (⌘A) and delete it.
-3. Paste the new code (⌘V) and save (⌘S). Claude gives you a copy with your phone and delivery prices already filled in.
-4. In the bar above the code choose **setup**, then **Run**. If Google asks for permission: **Review permissions** > your account > **Advanced > Go to (project name)** > **Allow**.
-5. Wait for "Setup finished" at the bottom. Under it is a line with `ORDER_KEY`. Copy the long text after the colon. Don't send it to anyone, not in a chat either.
+3. Paste the new code (⌘V) and save (⌘S).
+4. In the bar above the code choose **setup**, then **Run**. If Google asks for permission: **Review permissions** > your account > **Advanced > Go to (project name)** > **Allow**. If there are boxes, tick all of them. Do this before step 6, or the shop can't reach the script.
+5. Wait for "Setup finished" at the bottom. Only the first time, a line under it holds `ORDER_KEY`: copy the long text after the colon. Don't send it to anyone, not in a chat either. Later the key is in the gear (**Project Settings**) > **Script properties**.
 6. **Deploy > Manage deployments** > pencil (**Edit**) > Version: **New version** > **Deploy**.
    Don't use "New deployment": it makes a different link.
 
@@ -64,7 +64,7 @@ Without this key the shop works and WhatsApp opens, but orders are not saved in 
 4. Press deploy. Ignore a yellow message about the "Wrangler configuration".
 
 ### Starting from zero (a new Sheet)
-1. Make a new Sheet named exactly `QStore Website`, then do "Put the new script in". At step 6 choose **New deployment** > **Web app**, **Execute as: Me**, **Who has access: Anyone**.
+1. Make a new Sheet named exactly `QStore Website`, then do "Put the new script in". Ask Claude for the copy with your phone and delivery prices already filled in. At step 6 choose **New deployment** > **Web app**, **Execute as: Me**, **Who has access: Anyone**.
 2. In Apps Script: gear (**Project Settings**) > **Script properties** > add `ADMIN_PASSWORD` with a long password you don't use anywhere else.
 3. Put the web app link (it ends with `/exec`) in `public/assets/js/config.js`.
 
@@ -108,7 +108,7 @@ If only `apps-script/Code.gs` changed: paste it again as in part 2, steps 1 to 3
 Products and orders are not touched.
 
 **The Google script:** Apps Script > **Deploy > Manage deployments** > pencil > Version: the older number > **Deploy**.
-**The Sheet:** every run of `setup` leaves a dated copy, "QStore Website backup …", in your Drive.
+**The Sheet:** the script makes a copy every night and at every `setup`, in the folder "QStore Backups" in your Drive. The last 14 stay.
 **The old GitHub site:** it is saved in the code under the name `before-upgrade`.
 
 ---
@@ -149,7 +149,7 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 
 | What you see | What to do |
 |---|---|
-| WhatsApp opens, but the order is not in the admin | The key is missing or old. Do "Give the key to Cloudflare" again, and check that **Secret** is ticked |
+| WhatsApp opens, but the order is not in the admin | The key is missing or old. Do "Give the key to Cloudflare" again (the key is in the script's **Project Settings > Script properties**), and check that **Secret** is ticked |
 | Delivery says "نأكده وياك بالواتساب" | No delivery price for that governorate: admin > **المزيد > الإعدادات > التوصيل** |
 | You changed the Sheet by hand and the site is old | Admin > **المزيد > حدّث بيانات الموقع هسه** |
 | Photos don't show | In Drive, the photo folder must be "Anyone with the link: Viewer" |

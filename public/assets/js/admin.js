@@ -1,18 +1,19 @@
-// Owner admin: products, add/edit, bulk add, orders, numbers, categories, customers' photos, settings.
+// Owner admin: products, add/edit, bulk add, orders, numbers, alerts, categories, customers' photos, settings.
 import { APPS_SCRIPT_URL, SITE_URL } from './config.js';
 import { t, pick, getLang, setLang, formatPrice, GOVERNORATES } from './i18n.js';
 import './admin-text.js';
 import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc } from './data.js';
-import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, sizeText, LOGO } from './ui.js';
+import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, sizeText, stepList, LOGO } from './ui.js';
 import { byPlace, list } from './pricing.js';
 import { govName } from './content.js';
+import { support, phoneId, deviceName, switchOn, switchOff, keepOn } from './admin-alert.js';
 
 const main = document.getElementById('main');
 const COLORS = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'];
 const SUBJECTS = ['ورد', 'مناظر', 'حيوانات', 'أشخاص', 'كرتون', 'فن عالمي', 'ديكور'];
 const PHOTO_TAGS = ['final', 'box', 'size', 'close'];
 const STATUS = ['new', 'confirmed', 'shipped', 'delivered', 'returned', 'cancelled'];
-const TOKEN_KEY = 'qs_admin_token', LAST_CATEGORY = 'qs_admin_category';
+const TOKEN_KEY = 'qs_admin_token', LAST_CATEGORY = 'qs_admin_category', WHO_KEY = 'qs_admin_who';
 const store = {
   get: k => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } },
@@ -20,7 +21,7 @@ const store = {
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const digits = v => westernDigits(v).replace(/\D/g, '');
 
-let db = null; // {products, categories, settings, reviews, orders, numbers}
+let db = null; // {script, products, categories, settings, private_settings, reviews, orders, numbers}
 const categoryBySlug = slug => db.categories.find(c => c.slug === slug);
 
 /* ==================== Talking to Apps Script ==================== */
@@ -28,11 +29,11 @@ const categoryBySlug = slug => db.categories.find(c => c.slug === slug);
 let token = store.get(TOKEN_KEY);
 
 /** Text body, no custom headers: anything else makes the browser send a CORS preflight, which Apps Script can't answer. */
-async function post(body) {
+async function post(body, address = APPS_SCRIPT_URL) {
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120000);
   let data;
   try {
-    const res = await fetch(APPS_SCRIPT_URL, {
+    const res = await fetch(address, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), signal: stop.signal,
     });
     data = await res.json();
@@ -46,14 +47,16 @@ const ERRORS_EN = {
   bad_whatsapp: 'The WhatsApp number must look like 9647XXXXXXXXX', bad_prefix: 'The code prefix must be 3 English letters no other category uses',
   bad_setting: 'Wrong format. Follow the example', bad_offer: 'Wrong format. Follow the example', bad_slug: 'Small English letters, numbers and dashes, not used by another category',
   server: 'Something went wrong on the server. Try again',
+  slow_down: 'Too many tries. Try again in a minute', bad_phone: "This phone couldn't register for alerts. Close the page, open it again and try once more", full: 'The list holds 10 phones. Remove one and try again',
+  no_alert: "The alert didn't arrive. Switch it off and on again", off: "Alerts aren't ready on the site yet",
 };
 
 /** Runs an action. If the session ended, asks for the password on top of the page and carries on, so nothing typed is lost. */
-async function api(action, payload = {}) {
+async function api(action, payload = {}, address = APPS_SCRIPT_URL) {
   if (!token) await askPassword();
   const run = async () => {
-    const data = await post({ action, token, ...payload });
-    if (!QUIET.includes(action)) refreshSite();
+    const data = await post({ action, token, ...payload }, address);
+    if (address === APPS_SCRIPT_URL && !QUIET.includes(action)) refreshSite();
     return data;
   };
   try { return await run(); } catch (err) {
@@ -208,8 +211,8 @@ const field = (name, label, control, id = name, hint = '') => `<div class="field
 const input = (name, label, value, extra = '', id = uid(name), hint = '') => field(name, label, `<input id="${id}" data-f="${name}" value="${esc(value)}" ${extra}>`, id, hint);
 const area = (name, label, value, id = uid(name)) => field(name, label, `<textarea id="${id}" data-f="${name}">${esc(value)}</textarea>`, id);
 /** A list, one item per line. The Sheet keeps it as "a | b". */
-const lines = (name, label, value, example = '', id = uid(name)) => field(name, `${label} <small>(${t('a_one_per_line')})</small>`,
-  `<textarea id="${id}" data-f="${name}" data-lines placeholder="${esc(example)}">${esc(items(value).join('\n'))}</textarea>`, id);
+const lines = (name, label, value, example = '', id = uid(name), hint = '') => field(name, `${label} <small>(${t('a_one_per_line')})</small>`,
+  `<textarea id="${id}" data-f="${name}" data-lines placeholder="${esc(example)}">${esc(items(value).join('\n'))}</textarea>`, id, hint);
 /** Several choices from a short list, kept as "a, b". */
 const chooser = (name, label, value, options, hint = '') => `<fieldset class="choose"><legend>${label}</legend><div class="wrap-chips">${options.map(([v, text]) =>
   `<button type="button" class="chip" data-choose="${name}" value="${esc(v)}" aria-pressed="${list(value).includes(v)}">${esc(text)}</button>`).join('')}</div><p class="field-error" data-error="${name}" hidden></p>${hint ? `<p class="note">${hint}</p>` : ''}</fieldset>`;
@@ -483,7 +486,7 @@ function upsert(p) {
 
 const views = {}; // name → {el, draw}. Views are hidden, not destroyed, so typed text survives changing tabs.
 const TABS = [['products', 'a_products', 'grid'], ['add', 'a_add', 'plus'], ['orders', 'a_orders', 'orders'], ['numbers', 'a_numbers', 'chart'], ['more', 'a_more_tab', 'dots']];
-const UNDER = { edit: 'products', bulk: 'add', categories: 'more', reviews: 'more', settings: 'more' }; // which tab stays lit
+const UNDER = { edit: 'products', bulk: 'add', alerts: 'more', categories: 'more', reviews: 'more', settings: 'more' }; // which tab stays lit
 let current = 'products', editor = null;
 
 function show(name) {
@@ -800,7 +803,19 @@ function ordersView(el) {
     if (button.dataset.status === before) return;
     o.status = button.dataset.status;
     paint();
-    try { await api('setOrderStatus', { order_no: o.order_no, phone: o.phone, status: o.status }); loadedAt = 0; } catch (err) { o.status = before; paint(); toast(err.message, 'close'); }
+    try { await api('setOrderStatus', { order_no: o.order_no, phone: o.phone, status: o.status, who: who() }); loadedAt = 0; } catch (err) { o.status = before; paint(); toast(err.message, 'close'); }
+  }
+
+  /** From a tapped alert: that one order, or with no number every order that waits. */
+  function find(no) {
+    const at = db.orders.findIndex(o => o.order_no === no);
+    Object.assign(filter, { status: no ? '' : 'new', limit: Math.max(30, at + 1) });
+    drawList();
+    if (!no) return;
+    if (at < 0) { el.querySelector('.orders').insertAdjacentHTML('afterbegin', `<p class="notice" role="status">${t('a_order_late')}</p>`); return; }
+    const box = [...el.querySelectorAll('.order')].find(x => x.dataset.no === no);
+    box.classList.add('is-rung');
+    box.scrollIntoView({ block: 'center' });
   }
 
   el.addEventListener('click', e => {
@@ -811,7 +826,20 @@ function ordersView(el) {
     else if (e.target.closest('[data-reload]')) reloadNow(e.target.closest('[data-reload]'));
   });
   draw();
-  return { draw };
+  return { draw, find };
+}
+
+/** The alert that was tapped: an order number, 'wait' or 'test' (see message() in worker/push.js). It comes in the address, or as a message when this page is already open. */
+let tapped = new URLSearchParams(location.search).get('alert') || '';
+navigator.serviceWorker?.addEventListener('message', e => { tapped = e.data?.alert || ''; if (views.orders) openTapped(true); });
+
+async function openTapped(reload) {
+  const alert = tapped;
+  tapped = '';
+  if (!/^QS-|^wait$/.test(alert)) return;
+  show('orders');
+  if (reload) try { await reloadOrders(); } catch (err) { toast(err.message, 'close'); }
+  views.orders.find(alert === 'wait' ? '' : alert);
 }
 
 /* ---------- Numbers ---------- */
@@ -852,7 +880,7 @@ function numbersView(el) {
 function moreView(el) {
   const draw = () => {
     el.innerHTML = `<h1 class="title">${t('a_more_tab')}</h1>
-      <div class="more-list">${[['categories', 'layers'], ['reviews', 'heart'], ['settings', 'gear']].map(([name, ic]) => `<button type="button" data-tab="${name}">${icon(ic)}<span>${t(`a_${name}`)}</span>${icon('arrow', 'flip')}</button>`).join('')}</div>
+      <div class="more-list">${[...(views.alerts ? [['alerts', 'bell']] : []), ['categories', 'layers'], ['reviews', 'heart'], ['settings', 'gear']].map(([name, ic]) => `<button type="button" data-tab="${name}">${icon(ic)}<span>${t(`a_${name}`)}</span>${icon('arrow', 'flip')}</button>`).join('')}</div>
       <div class="settings-tools">${pill(t('a_refresh_site'), { kind: 'secondary', attrs: 'data-refresh' })}<button type="button" class="back-pill" data-lang>${t('other_lang')}</button><button type="button" class="back-pill" data-logout>${t('a_logout')}</button></div>`;
   };
   el.addEventListener('click', async e => {
@@ -866,6 +894,50 @@ function moreView(el) {
   });
   draw();
   return { draw };
+}
+
+/* ---------- Alerts on the team's phones ---------- */
+
+/** The name chosen on this phone. It is a label beside each change, not a login. */
+const who = () => items(db.private_settings?.team_names).find(name => name === store.get(WHO_KEY)) || '';
+const phoneLabel = () => [who(), deviceName()].filter(Boolean).join(' · ');
+const askPhones = (action, more) => api(action, more, '/api/push');
+
+function alertsView(el) {
+  let phones = null, trouble = ''; // null = not loaded yet, trouble = why not
+  const row = p => `<div class="copy-row"><p><b>${esc(p.label || t('a_al_phone'))}</b>${p.id === phoneId() ? ` (${t('a_al_this')})` : ''}<br><bdi dir="ltr">${when(p.at)}</bdi></p><button type="button" class="link-btn" data-remove="${esc(p.id)}">${t('a_al_remove')}</button></div>`;
+
+  function draw() {
+    const state = support(), on = phoneId(), names = items(db.private_settings.team_names);
+    const own = {
+      ready: () => `${toggle('alert', t('a_al_switch'), on)}<p class="note" role="status">${t(on ? 'a_al_on' : 'a_al_off')}</p>${on ? pill(t('a_al_test'), { kind: 'secondary', attrs: 'data-test' }) : ''}`,
+      ios: () => `<h2>${t('a_al_switch')}</h2>${stepList(t('a_al_ios').split(/\d\. /).filter(Boolean))}<p class="note">${t('a_al_ios_app')}</p>`,
+      old: () => `<p class="notice">${t('a_al_old')}</p>`,
+      blocked: () => `<p class="notice">${t('a_al_blocked')}</p>`,
+    };
+    el.innerHTML = `${backTo('more')}<h1 class="title">${t('a_alerts')}</h1><section class="settings-group phone-alert">${own[state]()}${names.length ? select('who', t('a_al_who'), who(), [['', t('a_al_nobody')], ...names.map(x => [x, x])]) : ''}</section>
+      <section><h2>${t('a_al_phones')}</h2>${phones?.length ? phones.map(row).join('') : `<p class="note">${phones ? t('a_al_none') : esc(trouble) || t('a_al_loading')}</p>`}</section>`;
+  }
+  /** Runs one question to our server, then shows the list as it is now. */
+  async function run(work) {
+    el.querySelectorAll('input, button:not([data-tab])').forEach(b => { b.disabled = true; });
+    trouble = '';
+    try { phones = await work() || phones; } catch (err) { toast(trouble = err.message, 'close'); }
+    draw();
+  }
+  const load = () => run(async () => await keepOn(askPhones, phoneLabel(), true) || (await askPhones('list')).phones);
+
+  el.addEventListener('change', e => {
+    if (e.target.dataset.f === 'alert') run(() => (e.target.checked ? switchOn(askPhones, phoneLabel()) : switchOff(askPhones)));
+    else if (e.target.dataset.f === 'who') { store.set(WHO_KEY, e.target.value || null); load(); }
+  });
+  el.addEventListener('click', e => {
+    const remove = e.target.closest('[data-remove]')?.dataset.remove;
+    if (e.target.closest('[data-test]')) run(async () => { const list = (await askPhones('test', { id: phoneId() })).phones; toast(t('a_al_sent')); return list; });
+    else if (remove && confirm(t('a_al_remove_ask'))) run(() => switchOff(askPhones, remove));
+  });
+  draw();
+  return { draw, load };
 }
 
 /* ---------- Categories ---------- */
@@ -1019,15 +1091,18 @@ const GROUPS = [
   ['a_g_story', ['story*']],
   ['a_g_shop', ['show_sold_out', 'price_bands']],
   ['a_g_marketing', ['meta_pixel_id']],
+  ['a_g_alerts', ['alert_wait_minutes', 'alert_quiet', 'alert_email', 'team_names']], // private: their own tab in the Sheet
 ]; // * = one field per language
 const EXAMPLES = {
   whatsapp_number: '9647XXXXXXXXX', return_phone: '07XXXXXXXXX', instagram_url: 'https://www.instagram.com/…', facebook_url: 'https://www.facebook.com/…', tiktok_url: 'https://www.tiktok.com/@…',
   delivery_fees: 'نينوى=3000; *=5000', delivery_days: 'نينوى=1-2; *=2-4', free_delivery_pieces: '2', free_delivery_from: '50000', offer_value: '20', gift_wrap_price: '2000',
   price_bands: '15000, 25000', how_video_url: 'https://www.instagram.com/reel/…', meta_pixel_id: '123456789012345',
+  alert_wait_minutes: '60', alert_quiet: '23-9', alert_email: 'name@gmail.com', team_names: 'سارة\nعلي',
 };
 const HINTS = {
   delivery_fees: 'a_h_delivery_fees', delivery_days: 'a_h_delivery_days', free_delivery_pieces: 'a_h_empty_off', free_delivery_from: 'a_h_empty_off',
   offer_value: 'a_h_offer_value', offer_ends: 'a_h_offer_ends', gift_wrap_price: 'a_h_gift_wrap', meta_pixel_id: 'a_h_meta_pixel',
+  alert_wait_minutes: 'a_h_alert_wait', alert_quiet: 'a_h_alert_quiet', alert_email: 'a_h_alert_email', team_names: 'a_h_team_names',
 };
 const CHOICES = {
   parcel_check: [['', 'a_pc_none'], ['all', 'a_pc_all'], ['nineveh', 'a_pc_nineveh'], ['outside', 'a_pc_outside']],
@@ -1035,8 +1110,8 @@ const CHOICES = {
 };
 
 function settingsView(el) {
-  const state = { draft: { ...db.settings }, fresh: {} }, { draft } = state;
-  const changed = () => Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== db.settings[k]));
+  const known = () => ({ ...db.settings, ...db.private_settings }), state = { draft: known(), fresh: {} }, { draft } = state;
+  const changed = () => { const before = known(); return Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== before[k])); };
   const label = key => { const m = key.match(/^trust_(\d)_(\w+)$/); return m ? t(`a_s_trust_${m[2]}`, { n: m[1] }) : t(`a_s_${key}`); };
   function one(key, text) {
     const value = draft[key] ?? '', example = EXAMPLES[key];
@@ -1045,13 +1120,14 @@ function settingsView(el) {
     if (key === 'offer_categories') return chooser(key, text, value, categoryOptions(), t('a_h_offer_categories'));
     if (key === 'hero_photo') return photoSlot(key, text, state);
     if (/^story_|_text_/.test(key)) return area(key, text, value, `s-${key}`);
-    const type = key === 'offer_ends' ? 'type="date"' : /_(url|number|phone|id)$|^price_bands|^free_|_price$/.test(key) ? `dir="ltr" ${/_url$/.test(key) ? 'inputmode="url"' : /number|phone|id$|^free_|_price$/.test(key) ? 'inputmode="numeric"' : ''}` : 'dir="auto"';
-    return input(key, text, value, `${type}${example ? ` placeholder="${esc(example)}"` : ''}`, `s-${key}`, [HINTS[key] && t(HINTS[key]), example && /delivery|offer/.test(key) ? t('a_example', { x: `<bdi>${esc(example)}</bdi>` }) : ''].filter(Boolean).join('<br>'));
+    if (key === 'team_names') return lines(key, text, value, example, `s-${key}`, t(HINTS[key]));
+    const type = key === 'offer_ends' ? 'type="date"' : key === 'alert_email' ? 'type="email" dir="ltr"' : /^alert_|_(url|number|phone|id)$|^price_bands|^free_|_price$/.test(key) ? `dir="ltr" ${/_url$/.test(key) ? 'inputmode="url"' : /number|phone|id$|^free_|_price$|_minutes$/.test(key) ? 'inputmode="numeric"' : ''}` : 'dir="auto"';
+    return input(key, text, value, `${type}${example ? ` placeholder="${esc(example)}"` : ''}`, `s-${key}`, [HINTS[key] && t(HINTS[key]), example && /delivery|offer|alert/.test(key) ? t('a_example', { x: `<bdi>${esc(example)}</bdi>` }) : ''].filter(Boolean).join('<br>'));
   }
   const draw = () => {
     const opened = [...el.querySelectorAll('details[open]')].map(d => d.dataset.group);
     el.innerHTML = `${backTo('more')}<h1 class="title">${t('a_settings')}</h1>
-      ${GROUPS.map(([title, keys]) => `<details class="more-fields" data-group="${title}"${opened.includes(title) ? ' open' : ''}><summary>${t(title)}</summary>${keys.map(k => (k.endsWith('*')
+      ${GROUPS.filter(([title]) => title !== 'a_g_alerts' || db.private_settings).map(([title, keys]) => `<details class="more-fields" data-group="${title}"${opened.includes(title) ? ' open' : ''}><summary>${t(title)}</summary>${keys.map(k => (k.endsWith('*')
         ? one(`${k.slice(0, -1)}_ar`, `${label(k.slice(0, -1))} · ${t('a_lang_ar')}`) + one(`${k.slice(0, -1)}_en`, `${label(k.slice(0, -1))} · ${t('a_lang_en')}`) : one(k, label(k)))).join('')}</details>`).join('')}
       ${saveBar(t('a_save'))}`;
   };
@@ -1063,8 +1139,11 @@ function settingsView(el) {
       showErrors(el, {});
       await uploadSlots(state, label2);
       // Only what changed is sent: an old value somewhere else can't block this save or be overwritten by it.
-      Object.assign(draft, db.settings = (await api('saveSettings', { settings: changed() })).settings);
+      const { settings, private_settings } = await api('saveSettings', { settings: changed() });
+      Object.assign(db, { settings, private_settings });
+      Object.assign(draft, known());
       draw();
+      views.alerts?.draw();
       toast(t('a_saved'));
       drawAlarm();
     });
@@ -1094,21 +1173,29 @@ async function start() {
     main.querySelector('[data-retry]').addEventListener('click', start);
     return;
   }
-  // Until the new script is pasted in Google, these three don't exist yet.
+  // Until the new script is pasted in Google, these don't exist yet, and neither do the alerts.
   db.reviews ||= [];
   db.orders ||= [];
   db.numbers ||= { week: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, last: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, searches: [] };
   main.innerHTML = '';
-  for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, numbers: numbersView, more: moreView, categories: categoriesView, reviews: reviewsView, settings: settingsView })) addView(name, build);
+  for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, numbers: numbersView, ...(db.script >= 2 ? { alerts: alertsView } : {}), more: moreView, categories: categoriesView, reviews: reviewsView, settings: settingsView })) addView(name, build);
   drawTabs();
   drawAlarm();
   show('products');
+  if (location.search) history.replaceState(null, '', '/admin'); // so that a reload doesn't open the same alert again
+  openTapped();
+  if (views.alerts) {
+    const check = () => keepOn(askPhones, phoneLabel()).catch(err => console.warn('Alert:', err.message)); // the next visit tries again
+    check();
+    document.addEventListener('qs:lang', check);
+  }
   document.addEventListener('click', e => {
     const tab = e.target.closest('[data-tab]')?.dataset.tab;
     if (!tab) return;
     if (tab === 'products' && current !== 'edit' && editor) show('edit'); // go back to the unfinished edit
     else if (tab === 'products' && current === 'edit') views.edit.el.querySelector('[data-back]').click();
     else show(tab);
+    if (tab === 'alerts') views.alerts.load();
     if (['orders', 'numbers'].includes(tab) && Date.now() - loadedAt > 60_000) reloadOrders().catch(() => { /* the button is there to try again */ });
   });
   document.addEventListener('qs:lang', () => { Object.values(views).forEach(v => v.draw()); drawTabs(); drawAlarm(); show(current); });
