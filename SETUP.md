@@ -1,144 +1,165 @@
-# QStore Website: setup guide
+# QStore Website: owner's guide
 
-From zero to live, in order. Use a computer for parts 1 and 2. You don't need to know code.
+You don't need to know code. Each part is a short list. Do the parts in order the first time.
 
-- **Part 1:** connect the Google Sheet (where products, photos and settings live)
-- **Part 2:** put the site on the internet with GitHub
-- **Part 3:** the test list, to do before you share the link
-
----
-
-## Part 1: Google Sheet and Apps Script
-
-### A. Make the Sheet
-1. Sign in to the Google account that should own the store's data and photos.
-2. Open <https://sheets.new>. A new empty Sheet opens.
-3. Click the title (top corner) and name it exactly: `QStore Website`
-   The script stops if the name is different. This protects your other Sheets.
-
-### B. Paste the code
-1. In that Sheet: **Extensions > Apps Script**. A new tab opens.
-2. Delete everything in the editor.
-3. Open `apps-script/Code.gs` from this folder with TextEdit, select all (⌘A), copy (⌘C).
-4. Paste into the editor (⌘V) and save (⌘S).
-
-### C. Run setup once
-1. In the bar above the code, choose **setup** in the function menu, then click **Run**.
-2. Google asks for permission: **Review permissions** > choose your account.
-3. Google says "Google hasn't verified this app". That's normal: the app is your own script.
-   Click **Advanced > Go to (project name)**, then **Allow**.
-4. Wait for "Setup finished" at the bottom. Your Sheet now has the tabs for products, categories and settings, and your Drive has a photo folder.
-
-### D. Choose the admin password
-1. In Apps Script, click the gear (**Project Settings**) on the side.
-2. Scroll to **Script properties** > **Add script property** (or **Edit script properties** first).
-3. Property: `ADMIN_PASSWORD`
-   Value: a long password you don't use anywhere else.
-4. Click **Save script properties**. Leave the other properties there alone.
-
-Anyone with this password can change your products. Never put it in a file or on GitHub. Changing it here logs everyone out.
-
-### E. Publish the script
-1. **Deploy > New deployment**.
-2. Click the gear next to "Select type" > **Web app**.
-3. **Execute as: Me**. **Who has access: Anyone**.
-   ("Anyone with a Google account" will not work: customers would have to sign in.)
-4. Click **Deploy** and copy the **Web app URL**. It ends with `/exec`.
-
-### F. Connect the site
-1. Open `assets/js/config.js` with TextEdit.
-2. Paste the URL between the quotes:
-   `export const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/.../exec';`
-3. In the same file, write your number in `whatsapp_number: ''` as `9647XXXXXXXXX`. It's used only if the Sheet can't load, so customers can still reach you.
-4. Save. The quotes must stay straight (`'`), not curly.
-
-### When Code.gs changes later
-Do this so the URL stays the same:
-1. Paste the new code in Apps Script and save.
-2. **Deploy > Manage deployments** > pencil (**Edit**).
-3. Version: **New version** > **Deploy**.
-
-Don't use "New deployment" for updates. It makes a different URL.
+- [Where everything lives](#where-everything-lives)
+- [1. Launch list: what is waiting on you](#1-launch-list-what-is-waiting-on-you)
+- [2. Google script](#2-google-script)
+- [3. Buy the address](#3-buy-the-address)
+- [4. Put a new version online](#4-put-a-new-version-online)
+- [5. Go back to the previous version](#5-go-back-to-the-previous-version)
+- [6. Test on an iPhone](#6-test-on-an-iphone) and [on an Android](#7-test-on-an-android)
+- [8. If something goes wrong](#8-if-something-goes-wrong)
+- [Status](#status)
 
 ---
 
-## Part 2: GitHub Pages
+## Where everything lives
 
-### A. Upload
-1. Make a free account at <https://github.com>.
-2. Click **+ > New repository**. Name: `qstore-website`. Choose **Public** > **Create repository**.
-   (Free GitHub Pages needs a public repository. There are no passwords in these files.)
-3. Click **uploading an existing file**.
-4. In Finder, open the `qstore-website` folder and press **⌘ + Shift + .** to show hidden files, so `.nojekyll` appears.
-5. Select everything **inside** the folder (not the folder itself) and drag it to the GitHub page.
-   `index.html` must be at the top level of the list. If there is a `.DS_Store` file, leave it out.
-6. Click **Commit changes**.
+| What | Where | Who changes it |
+|---|---|---|
+| Products, categories, prices, texts, delivery prices, offers | Google Sheet "QStore Website" | You, from the admin page |
+| Orders and customers' phones | The same Sheet, tab `Orders` | Fills itself. You change the status in the admin |
+| Photos | The photo folder in your Google Drive | You, from the admin page |
+| The shop itself | Cloudflare, project `qstore` | Claude or a developer |
+| The code | GitHub, repository `qstore-website`. Site files are in `public/` | Claude or a developer |
+| The address `qstoreiq.com` | Cloudflare | Only you buy it |
 
-### B. Turn the site on
-1. In the repository: **Settings > Pages**.
-2. Source: **Deploy from a branch**. Branch: **main**, folder **/ (root)** > **Save**.
-3. Wait a few minutes and refresh. Your address appears:
-   `https://YOUR-NAME.github.io/qstore-website/`
-4. The admin page is the same address with `admin.html` at the end. On iPhone: open it in Safari > Share > **Add to Home Screen**.
-
-### C. Turn on the picture for shared links
-WhatsApp and Facebook need the full address of the preview picture.
-1. On GitHub open `index.html` > pencil (**Edit**).
-2. Replace `SITE-ADDRESS` in the line with `share.jpg` by your address, without `https://` and without the last `/`.
-   Example: `https://YOUR-NAME.github.io/qstore-website/assets/img/share.jpg`
-3. **Commit changes**. Do the same in `category.html` and `product.html`.
-
-### D. Changing files later
-Open the repository > **Add file > Upload files** > drag the changed file into the same folder it belongs to > **Commit changes**. Wait a few minutes.
-Products, photos, categories and settings never need this. They change from the admin page.
-
-### E. Your own domain (optional, later)
-1. Buy the domain from any registrar.
-2. GitHub: **Settings > Pages > Custom domain** > type it > **Save**. GitHub shows the DNS records you need.
-3. Add those records at the registrar, wait until GitHub accepts them, then tick **Enforce HTTPS**.
-4. Update the address from step C.
+**The Sheet holds customers' names and phones. Never share it by link.** In the Sheet press **Share**: "General access" must say **Restricted**. The photo folder is different: it stays "Anyone with the link: Viewer", or photos won't show.
 
 ---
 
-## Part 3: Test list
+## 1. Launch list: what is waiting on you
 
-Tick each one. Use a product you don't mind, and archive it at the end.
-
-### On the computer
-- [ ] 1. Open your site. The "sample data" ribbon is gone.
-- [ ] 2. Open `admin.html` and type a wrong password. It refuses.
-- [ ] 3. Type the right password. You see four tabs at the bottom.
-- [ ] 4. **الإعدادات**: write your WhatsApp number, Instagram link, address and the rest. Save.
-
-### On the iPhone, admin page
-- [ ] 5. **إضافة**: choose 3 photos from the camera roll, write a name, price and category, press **احفظ** once.
-- [ ] 6. Press **شوفه بالموقع**. The product is there, with its photos the right way up.
-- [ ] 7. **المنتجات**: tap **متوفر** off. Refresh the site: the product is gone. Turn it on again and refresh: it's back.
-- [ ] 8. Edit the product: add two sizes with different prices. Save.
-- [ ] 9. **أضف تصاميم بالجملة**: add 10 photos. They stay hidden until you rename them and press **نشر الكل**.
-- [ ] 10. Start adding a product, turn on airplane mode, press **احفظ**. You get a clear message and lose nothing. Turn the internet on and press again.
-- [ ] 11. **الأقسام**: move one category up, change its color, save. Check the home page.
-
-### On the iPhone, as a customer
-- [ ] 12. Home > category > product > choose a size > add to cart.
-- [ ] 13. Tap each box in the order form. The screen doesn't zoom in.
-- [ ] 14. Press send. WhatsApp opens to **your** number with the order number, size and correct total. Send it to check it arrives.
-- [ ] 15. Search for the product by name and by code.
-- [ ] 16. Press **English**: text and layout flip. Close and reopen the page: it remembers.
-- [ ] 17. Send the site link to yourself in WhatsApp. The preview picture shows (after part 2, step C).
-- [ ] 18. Open a wrong address, for example `/qstore-website/abc`. You get the friendly "lost page" screen.
-- [ ] 19. Ask someone with an Android phone to do 12 to 14.
-- [ ] 20. Archive the test products.
+- [ ] 1. Look at the private preview on your iPhone. Read the texts of the story, delivery, questions and privacy pages.
+- [ ] 2. Put the new Google script in (part 2, about 10 minutes).
+- [ ] 3. Buy `qstoreiq.com` (part 3).
+- [ ] 4. Add products with clean photos. A category without products looks empty.
+- [ ] 5. Say "go". Then the shop goes live, and the old GitHub address sends people to the new one.
+- [ ] 6. After it is live: put the new link in the Instagram bio, the WhatsApp profile and your saved replies. The admin has a ready link for each place: **المزيد > روابط جاهزة**.
+- [ ] 7. Save your Instagram link: admin > **المزيد > الإعدادات > رابط الإنستغرام**.
 
 ---
 
-## If something goes wrong
+## 2. Google script
+
+### Put the new script in
+Your products, photos and password stay as they are. The first thing the script does is make a dated copy of the Sheet in your Drive.
+
+1. Open the Sheet "QStore Website" on the computer > **Extensions > Apps Script**.
+2. Click inside the code, select all (⌘A) and delete it.
+3. Paste the new code (⌘V) and save (⌘S). Claude gives you a copy with your phone and delivery prices already filled in.
+4. In the bar above the code choose **setup**, then **Run**. If Google asks for permission: **Review permissions** > your account > **Advanced > Go to (project name)** > **Allow**.
+5. Wait for "Setup finished" at the bottom. Under it is a line with `ORDER_KEY`. Copy the long text after the colon. Don't send it to anyone, not in a chat either.
+6. **Deploy > Manage deployments** > pencil (**Edit**) > Version: **New version** > **Deploy**.
+   Don't use "New deployment": it makes a different link.
+
+### Give the key to Cloudflare
+Without this key the shop works and WhatsApp opens, but orders are not saved in the Sheet.
+
+1. Open <https://dash.cloudflare.com> > **Workers & Pages** > `qstore` > **Settings**.
+2. Under **Variables and Secrets** press **Add**.
+3. Type: **Secret**. Name: `ORDER_KEY`. Value: paste the key.
+4. Press **Deploy**.
+
+### Starting from zero (a new Sheet)
+1. Make a new Sheet named exactly `QStore Website`, then do "Put the new script in". At step 6 choose **New deployment** > **Web app**, **Execute as: Me**, **Who has access: Anyone**.
+2. In Apps Script: gear (**Project Settings**) > **Script properties** > add `ADMIN_PASSWORD` with a long password you don't use anywhere else.
+3. Put the web app link (it ends with `/exec`) in `public/assets/js/config.js`.
+
+Changing `ADMIN_PASSWORD` logs everyone out. Leave the other script properties alone.
+
+---
+
+## 3. Buy the address
+
+1. Open <https://dash.cloudflare.com> > **Domain Registration > Register domains**.
+2. Search for `qstoreiq.com` > **Purchase**. Check the spelling and the yearly price. A domain can't be returned.
+3. Fill in your real details in English letters. They stay hidden from the public.
+4. Pay by card or PayPal. Leave **Auto-renew** on.
+5. Open your email and press the link that confirms your address. Without it the domain stops working.
+
+Buying it changes nothing on the site. It goes live only after your "go".
+
+---
+
+## 4. Put a new version online
+
+Products, prices, photos, texts and offers never need this. They change from the admin page and show within a minute or so.
+
+For a change in the code (Claude or a developer does this), from the project folder:
+
+1. `wrangler deploy`
+2. Open the shop and do the short test.
+
+The first launch also needs the `routes` line in `wrangler.jsonc`: remove the two slashes in front of it. Before that, the shop has no public address.
+To look at a version before customers see it: `wrangler versions upload` gives a private link. That link is only for you: never send it to a customer.
+
+If only `apps-script/Code.gs` changed: paste it again as in part 2, steps 1 to 3 and 6.
+
+---
+
+## 5. Go back to the previous version
+
+**The shop, in two steps:**
+1. <https://dash.cloudflare.com> > **Workers & Pages** > `qstore` > **Deployments**.
+2. Next to the version before the last one: **⋯ > Rollback**.
+
+Products and orders are not touched.
+
+**The Google script:** Apps Script > **Deploy > Manage deployments** > pencil > Version: the older number > **Deploy**.
+**The Sheet:** every run of `setup` leaves a dated copy, "QStore Website backup …", in your Drive.
+**The old GitHub site:** it is saved in the code under the name `before-upgrade`.
+
+---
+
+## 6. Test on an iPhone
+
+Use the preview link before the launch, and `qstoreiq.com` after it. Do part 2 first, then ask Claude for a fresh link: an older link doesn't know the key, so it can't save orders.
+
+- [ ] 1. Open the link in Safari. The page shows quickly and nothing moves sideways.
+- [ ] 2. Tap a colour under the painting. Its parts fill with that colour.
+- [ ] 3. Tap **ساعدني أختار** and answer the three questions. You get suggestions.
+- [ ] 4. Open a category, then a product. You see the price without scrolling.
+- [ ] 5. Change the governorate next to **التوصيل لـ**. The delivery price and the total change.
+- [ ] 6. Tap **أضف للسلة** and open **السلة**. The total is the same as on the product page.
+- [ ] 7. Tap **كمّل لبيانات التوصيل** and fill in the form. The screen doesn't zoom in when you tap a box.
+- [ ] 8. Tap **أرسل الطلب بالواتساب**. WhatsApp opens to **your** number with the order in Arabic and the right total.
+- [ ] 9. Don't send it. Open the admin > **الطلبات**: the order is there anyway. Change it to **ملغي**.
+- [ ] 10. Menu > **English**: the page flips and stays English when you open it again. Then send a product link to yourself in WhatsApp: its photo, name and price show.
+
+## 7. Test on an Android
+
+For a friend with an Android phone. Send them the link in an Instagram message.
+
+- [ ] 1. Open the link from inside Instagram. The page and photos show.
+- [ ] 2. Scroll the home page to the end. Nothing moves sideways.
+- [ ] 3. Tap the search button and type part of a product's name, then its code. Both find it.
+- [ ] 4. Open a product and swipe its photos.
+- [ ] 5. Tap the heart, then open **المفضلة** from the menu. The product is there.
+- [ ] 6. Add two different products. Change a quantity. The total changes.
+- [ ] 7. In the order form, tap the phone box: the number keyboard opens. Write `0770` only. A clear message says what is wrong.
+- [ ] 8. Write a right phone and send. WhatsApp opens with the order. Close it without sending.
+- [ ] 9. Go back to the shop. It says the order is ready, and offers to open WhatsApp again or copy the text.
+- [ ] 10. Open a wrong address, for example `/abc`. The friendly "lost page" shows.
+
+---
+
+## 8. If something goes wrong
 
 | What you see | What to do |
 |---|---|
-| "Sample data" ribbon on the live site | The URL in `config.js` is empty, or the changed file wasn't uploaded |
-| "صار خلل بسيط" on every page | Open the `/exec` URL with `?action=catalog` at the end in a private window. If Google asks you to sign in, access is not set to **Anyone** |
+| WhatsApp opens, but the order is not in the admin | On a private link: ask for a fresh one. On the real address: the key is missing or old, so do "Give the key to Cloudflare" again |
+| Delivery says "نأكده وياك بالواتساب" | No delivery price for that governorate: admin > **المزيد > الإعدادات > التوصيل** |
+| You changed the Sheet by hand and the site is old | Admin > **المزيد > حدّث بيانات الموقع هسه** |
+| Photos don't show | In Drive, the photo folder must be "Anyone with the link: Viewer" |
+| "صار خلل بسيط" on every page | Open the `/exec` link with `?action=catalog` at the end in a private window. If Google asks you to sign in, access is not set to **Anyone** |
 | Admin says setup is not finished | Run `setup` again and check the spelling of `ADMIN_PASSWORD` |
-| Products show but photos don't | In Drive, the photo folder must be shared as "Anyone with the link: Viewer" |
-| I edited the Sheet by hand and the site is old | Admin > **الإعدادات** > **حدّث بيانات الموقع هسه** |
-| I archived a product by mistake | In the Sheet, change its `status` from `archived` to `active` |
+| You archived a product by mistake | In the Sheet, change its `status` from `archived` to `active`, then refresh the site data |
+| A new version broke something | Part 5, two steps |
+
+---
+
+## Status
+
+23 December 2026: all six phases of the upgrade are built and tested on the branch `upgrade`. A private preview runs on Cloudflare without a public address. The live site is still the old one. The launch waits for the list in part 1.

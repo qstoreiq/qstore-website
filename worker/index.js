@@ -154,7 +154,7 @@ function preloadPhoto(photo, large) {
   const start = '<link rel="preload" as="image" fetchpriority="high"', safe = s => s.replace(/[&"<>]/g, c => `&#${c.charCodeAt(0)};`);
   if (/^https?:/.test(photo)) return `${start} href="${safe(photo)}">`;
   const [widths, sizes] = large ? [[600, 800, 1200], '(min-width:900px) 570px, 92vw'] : [[400, 600, 800], '(min-width:1024px) 270px, (min-width:700px) 31vw, 46vw'];
-  return `${start} imagesrcset="${widths.map(w => `https://lh3.googleusercontent.com/d/${encodeURIComponent(photo)}=w${w} ${w}w`).join(', ')}" imagesizes="${sizes}">`;
+  return `${start} imagesrcset="${widths.map(w => `https://lh3.googleusercontent.com/d/${encodeURIComponent(photo)}=w${w}-rw ${w}w`).join(', ')}" imagesizes="${sizes}">`;
 }
 
 /** JPEG for link previews only (WhatsApp can't read every format). Only photos that are in the catalog. */

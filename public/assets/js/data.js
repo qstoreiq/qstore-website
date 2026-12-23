@@ -85,7 +85,7 @@ const isUrl = s => /^(https?:|data:|\/)/.test(s);
 
 /** Drive file ID or full URL → image URL at the given width. */
 export function img(idOrUrl, width) {
-  return isUrl(idOrUrl) ? idOrUrl : `https://lh3.googleusercontent.com/d/${encodeURIComponent(idOrUrl)}=w${width}`;
+  return isUrl(idOrUrl) ? idOrUrl : `https://lh3.googleusercontent.com/d/${encodeURIComponent(idOrUrl)}=w${width}-rw`; // rw = WebP, a quarter lighter
 }
 
 /** src/srcset attributes for an <img>. widths e.g. [400, 600, 800]. */

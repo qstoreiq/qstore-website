@@ -6,6 +6,8 @@
   // No public workers.dev address. Preview links are for the owner only.
   "workers_dev": false,
   "preview_urls": true,
+  // Launch, once the owner has bought the domain and said "go": remove the two slashes before "routes".
+  // "routes": [{ "pattern": "qstoreiq.com", "custom_domain": true }, { "pattern": "www.qstoreiq.com", "custom_domain": true }],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
@@ -13,7 +15,7 @@
     // Every other path is a plain file: free and without a daily limit.
     "run_worker_first": ["/api/*", "/img/*", "/p/*", "/c/*", "/sitemap.xml", "/robots.txt", "/index.html", "/admin.html", "/category.html", "/product.html"]
   },
-  "kv_namespaces": [{ "binding": "KV", "id": "local-only" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "6069f61cd37b4282908fe51cd7b3733f" }],
   "ratelimits": [
     { "name": "VISITOR_LIMIT", "namespace_id": "7204101", "simple": { "limit": 5, "period": 60 } },
     { "name": "ADDRESS_LIMIT", "namespace_id": "7204102", "simple": { "limit": 60, "period": 60 } }

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QStore</title>
+<link rel="canonical" href="https://qstoreiq.com/">
+<!-- Old GitHub address only: sends visitors to the same page on the new address. The shop itself is in public/. -->
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), file = location.pathname.split('/').pop(), code = q.get('p'), slug = q.get('c');
+  var path = file === 'product.html' ? (code ? '/p/' + encodeURIComponent(code.trim().toUpperCase()) : '/all')
+    : file === 'category.html' ? (slug ? '/c/' + encodeURIComponent(slug) : '/all')
+    : file === 'admin.html' ? '/admin' : '/';
+  q.delete('p'); q.delete('c');
+  var rest = q.toString();
+  location.replace('https://qstoreiq.com' + path + (rest ? '?' + rest : ''));
+})();
+</script>
+<noscript><meta http-equiv="refresh" content="0; url=https://qstoreiq.com/"></noscript>
+</head>
+<body style="font:18px/1.7 sans-serif;padding:40px 20px;text-align:center;background:#FFFBF5;color:#2A2438">
+<p>موقعنا صار على <a href="https://qstoreiq.com/" style="color:#564B8F">qstoreiq.com</a></p>
+</body>
+</html>

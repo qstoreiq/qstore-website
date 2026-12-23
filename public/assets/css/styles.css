@@ -345,6 +345,7 @@ figure { margin: 0; }
 .ship-rows > div, .sum > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-block: 9px; border-block-start: 1px solid #D9CFE4; }
 .ship-rows dd, .sum dd { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ship-rows label { font-weight: 500; }
+.ship-days:empty { display: none; }
 .ship-rows .select { width: auto; min-width: 150px; min-height: 46px; }
 .big dt, .big dd { font-weight: 600; font-size: 1.1rem; }
 .addon { display: grid; grid-template-columns: 22px 56px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-block: 8px; cursor: pointer; }

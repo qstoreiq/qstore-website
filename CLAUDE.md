@@ -27,7 +27,7 @@ This is a separate project from "QStore Stock" (the inventory app described in a
 ## File map
 - `public/index.html`: home. The hero, its artwork and the four trust points are in the HTML in both languages (`.ar` / `.en` spans); `home.js` fills the rest
 - `public/category.html` (`/c/<slug>`), `all.html` (`/all`), `product.html` (`/p/<CODE>`), `gifts.html`, `about.html`, `delivery.html`, `faq.html`, `privacy.html`, `404.html`: thin shells
-- `public/admin.html` + `admin.js`: owner's page. `api()` re-asks for the password when the session ends, then repeats the request. Views are hidden, not destroyed, so typed text survives
+- `public/admin.html` + `admin.js` + `admin-text.js` (its own texts, never loaded by customers): owner's page. `api()` re-asks for the password when the session ends, then repeats the request. Views are hidden, not destroyed, so typed text survives
 - `public/styleguide.html`: every component, AR + EN (noindex)
 - `public/assets/css/styles.css`: tokens, then components (numbered sections)
 - `public/assets/js/`
@@ -40,6 +40,8 @@ This is a separate project from "QStore Stock" (the inventory app described in a
   - `cart.js`: cart, 2-step drawer, order message, saving the order
   - `track.js`: where a visitor came from (7 days) and the Meta Pixel
   - `home.js`, `category.js`, `product.js`, `quiz.js`, `gifts.js`, `page.js`, `notfound.js`: one per page
+- `public/_headers`: how long phones keep fonts and pictures
+- `index.html`, `category.html`, `product.html`, `admin.html`, `404.html` in the root: only send the old GitHub address to the new one. The shop is in `public/`
 - `worker/index.js`: catalog copy, link previews (`/p/`, `/c/`), photos (`/img/`), orders, missed searches, sitemap, redirects of old addresses
 - `wrangler.jsonc`: Worker settings
 - `apps-script/Code.gs`: the whole backend
@@ -99,6 +101,13 @@ Note: the owner later chose a flying Qman (`qman.webp`); use that one everywhere
 ## Run
 1. `wrangler dev` from this folder (or `python3 -m http.server -d public 8080` for the pages alone, without clean addresses).
 2. The site answers on http://localhost:8787. It reads the real catalog. Never log in to the admin locally unless `APPS_SCRIPT_URL` points at a test backend: it writes to the real Sheet.
+
+## Deploy
+1. Only after the owner says "go", and only the Worker `qstore`: `wrangler deploy` from this folder. wrangler lives in `~/.qstore-tools/node_modules/.bin/`.
+2. Until the `routes` line in `wrangler.jsonc` is switched on, a deploy has no public address. A private look: `wrangler versions upload`. Give its link to the owner only, never write it in a file.
+3. Launch order: domain bought > `ORDER_KEY` saved in Cloudflare > `routes` on > deploy > test on the real address > merge `upgrade` into `main` and push. Pushing earlier would send visitors of the old address to a site that isn't there.
+4. The first photos of `/c/` and `/p/` are also named in `worker/index.js` (`preloadPhoto`). Keep their sizes and order the same as in `ui.js`, `product.js` and `recommended()`.
+5. Going back: `SETUP.md`, part 5.
 
 ## Status
 See the end of `SETUP.md`.
