@@ -6,8 +6,8 @@
   // No public workers.dev address. Preview links are for the owner only.
   "workers_dev": false,
   "preview_urls": true,
-  // Launch, once the owner has bought the domain and said "go": remove the two slashes before "routes".
-  // "routes": [{ "pattern": "qstoreiq.com", "custom_domain": true }, { "pattern": "www.qstoreiq.com", "custom_domain": true }],
+  // The real addresses, live since 23 December 2026. A deploy is seen by customers at once.
+  "routes": [{ "pattern": "qstoreiq.com", "custom_domain": true }, { "pattern": "www.qstoreiq.com", "custom_domain": true }],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

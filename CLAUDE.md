@@ -103,11 +103,12 @@ Note: the owner later chose a flying Qman (`qman.webp`); use that one everywhere
 2. The site answers on http://localhost:8787. It reads the real catalog. Never log in to the admin locally unless `APPS_SCRIPT_URL` points at a test backend: it writes to the real Sheet.
 
 ## Deploy
-1. Only after the owner says "go", and only the Worker `qstore`: `wrangler deploy` from this folder. wrangler lives in `~/.qstore-tools/node_modules/.bin/`.
-2. Until the `routes` line in `wrangler.jsonc` is switched on, a deploy has no public address. A private look: `wrangler versions upload`. Give its link to the owner only, never write it in a file.
-3. Launch order: domain bought > `ORDER_KEY` saved in Cloudflare > `routes` on > deploy > test on the real address > merge `upgrade` into `main` and push. Pushing earlier would send visitors of the old address to a site that isn't there.
-4. The first photos of `/c/` and `/p/` are also named in `worker/index.js` (`preloadPhoto`). Keep their sizes and order the same as in `ui.js`, `product.js` and `recommended()`.
-5. Going back: `SETUP.md`, part 5.
+1. The shop is live: `wrangler deploy` from this folder reaches customers at once. Do it only after the owner says "go", and only for the Worker `qstore`. wrangler lives in `~/.qstore-tools/node_modules/.bin/`.
+2. A private look first: `wrangler versions upload`. Give its link to the owner only, never write it in a file. It saves real orders in the real Sheet.
+3. `ORDER_KEY` is a Secret in Cloudflare. A deploy keeps it. Never put it in `wrangler.jsonc`.
+4. After a deploy, push `main` too, so GitHub holds what is live. The pages in the root of `main` run the old GitHub address: they only redirect.
+5. The first photos of `/c/` and `/p/` are also named in `worker/index.js` (`preloadPhoto`). Keep their sizes and order the same as in `ui.js`, `product.js` and `recommended()`.
+6. Going back: `SETUP.md`, part 5.
 
 ## Status
 See the end of `SETUP.md`.

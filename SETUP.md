@@ -3,7 +3,7 @@
 You don't need to know code. Each part is a short list. Do the parts in order the first time.
 
 - [Where everything lives](#where-everything-lives)
-- [1. Launch list: what is waiting on you](#1-launch-list-what-is-waiting-on-you)
+- [1. What is waiting on you](#1-what-is-waiting-on-you)
 - [2. Google script](#2-google-script)
 - [3. Buy the address](#3-buy-the-address)
 - [4. Put a new version online](#4-put-a-new-version-online)
@@ -29,15 +29,16 @@ You don't need to know code. Each part is a short list. Do the parts in order th
 
 ---
 
-## 1. Launch list: what is waiting on you
+## 1. What is waiting on you
 
-- [ ] 1. Look at the private preview on your iPhone. Read the texts of the story, delivery, questions and privacy pages.
-- [ ] 2. Put the new Google script in (part 2, about 10 minutes).
-- [ ] 3. Buy `qstoreiq.com` (part 3).
-- [ ] 4. Add products with clean photos. A category without products looks empty.
-- [ ] 5. Say "go". Then the shop goes live, and the old GitHub address sends people to the new one.
-- [ ] 6. After it is live: put the new link in the Instagram bio, the WhatsApp profile and your saved replies. The admin has a ready link for each place: **المزيد > روابط جاهزة**.
-- [ ] 7. Save your Instagram link: admin > **المزيد > الإعدادات > رابط الإنستغرام**.
+The shop is live on <https://qstoreiq.com>. Your admin page is <https://qstoreiq.com/admin>. On iPhone: open it in Safari > Share > **Add to Home Screen**.
+
+- [ ] 1. Confirm your email for the domain, if you haven't: open Cloudflare's email and press the link. Without it the domain stops working.
+- [ ] 2. Make one test order on the real address and find it in the admin > **الطلبات**.
+- [ ] 3. Add products with clean photos. A category without products looks empty.
+- [ ] 4. Do the iPhone test (part 6). Ask a friend to do the Android one (part 7).
+- [ ] 5. Save your Instagram link: admin > **المزيد > الإعدادات > رابط الإنستغرام**.
+- [ ] 6. Put the new link in the Instagram bio, the WhatsApp profile and your saved replies. The admin has a ready link for each place: **المزيد > روابط جاهزة**.
 
 ---
 
@@ -59,8 +60,8 @@ Without this key the shop works and WhatsApp opens, but orders are not saved in 
 
 1. Open <https://dash.cloudflare.com> > **Workers & Pages** > `qstore` > **Settings**.
 2. Under **Variables and Secrets** press **Add**.
-3. Type: **Secret**. Name: `ORDER_KEY`. Value: paste the key.
-4. Press **Deploy**.
+3. Name: `ORDER_KEY`. Value: paste the key. Tick **Secret**: without it, the next upload of the shop erases the key.
+4. Press deploy. Ignore a yellow message about the "Wrangler configuration".
 
 ### Starting from zero (a new Sheet)
 1. Make a new Sheet named exactly `QStore Website`, then do "Put the new script in". At step 6 choose **New deployment** > **Web app**, **Execute as: Me**, **Who has access: Anyone**.
@@ -79,7 +80,7 @@ Changing `ADMIN_PASSWORD` logs everyone out. Leave the other script properties a
 4. Pay by card or PayPal. Leave **Auto-renew** on.
 5. Open your email and press the link that confirms your address. Without it the domain stops working.
 
-Buying it changes nothing on the site. It goes live only after your "go".
+Done on 23 December 2026. It renews by itself every year if the card or PayPal in Cloudflare still works.
 
 ---
 
@@ -92,8 +93,7 @@ For a change in the code (Claude or a developer does this), from the project fol
 1. `wrangler deploy`
 2. Open the shop and do the short test.
 
-The first launch also needs the `routes` line in `wrangler.jsonc`: remove the two slashes in front of it. Before that, the shop has no public address.
-To look at a version before customers see it: `wrangler versions upload` gives a private link. That link is only for you: never send it to a customer.
+Customers see it at once. To look at a version before them: `wrangler versions upload` gives a private link. That link is only for you: never send it to a customer.
 
 If only `apps-script/Code.gs` changed: paste it again as in part 2, steps 1 to 3 and 6.
 
@@ -115,7 +115,7 @@ Products and orders are not touched.
 
 ## 6. Test on an iPhone
 
-Use the preview link before the launch, and `qstoreiq.com` after it. Do part 2 first, then ask Claude for a fresh link: an older link doesn't know the key, so it can't save orders.
+Open <https://qstoreiq.com>.
 
 - [ ] 1. Open the link in Safari. The page shows quickly and nothing moves sideways.
 - [ ] 2. Tap a colour under the painting. Its parts fill with that colour.
@@ -149,7 +149,7 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 
 | What you see | What to do |
 |---|---|
-| WhatsApp opens, but the order is not in the admin | On a private link: ask for a fresh one. On the real address: the key is missing or old, so do "Give the key to Cloudflare" again |
+| WhatsApp opens, but the order is not in the admin | The key is missing or old. Do "Give the key to Cloudflare" again, and check that **Secret** is ticked |
 | Delivery says "نأكده وياك بالواتساب" | No delivery price for that governorate: admin > **المزيد > الإعدادات > التوصيل** |
 | You changed the Sheet by hand and the site is old | Admin > **المزيد > حدّث بيانات الموقع هسه** |
 | Photos don't show | In Drive, the photo folder must be "Anyone with the link: Viewer" |
@@ -162,4 +162,4 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 
 ## Status
 
-23 December 2026: all six phases of the upgrade are built and tested on the branch `upgrade`. A private preview runs on Cloudflare without a public address. The live site is still the old one. The launch waits for the list in part 1.
+23 December 2026: the shop is live on `qstoreiq.com`. All six phases of the upgrade are built and tested. The old GitHub address sends people to the same page on the new one. What is left is in part 1.
