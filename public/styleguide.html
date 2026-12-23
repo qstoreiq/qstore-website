@@ -20,7 +20,6 @@
 <script type="module">
 // Every component, drawn with the real functions. Switch the language in the header to check both directions.
 import '/assets/js/cart.js';
-import { stepper } from '/assets/js/cart.js';
 import { sumRows } from '/assets/js/content.js';
 import { t, formatPrice } from '/assets/js/i18n.js';
 import { items } from '/assets/js/data.js';
@@ -36,7 +35,7 @@ ui.startPage((main, { products, categories }) => {
   const c = categories[0];
   main.innerHTML = section('Colors', `<div class="sg">${LOOK.map(color).join('')}</div>`)
     + section('Type', `<p class="display" style="font-size:2.6rem">وقت إلك، وشي حلو</p><p class="title">Marhey: ${t('what_today')}</p><p>Readex Pro: ${t('how_1_text')}</p><p class="note">${t('save_note')}</p><p class="price"><strong>${formatPrice(18000)}</strong></p>`)
-    + section('Buttons', `<div class="sg">${ui.pill(t('add_to_cart'))}${ui.pill(t('ask_whatsapp'), { kind: 'secondary' })}${ui.pill(t('add_to_cart'), { attrs: 'disabled' })}<button type="button" class="text-link">${t('see_all')}${ui.icon('arrow', 'flip')}</button><button type="button" class="link-btn">${t('remove')}</button>${stepper(2)}
+    + section('Buttons', `<div class="sg">${ui.pill(t('add_to_cart'))}${ui.pill(t('ask_whatsapp'), { kind: 'secondary' })}${ui.pill(t('add_to_cart'), { attrs: 'disabled' })}<button type="button" class="text-link">${t('see_all')}${ui.icon('arrow', 'flip')}</button><button type="button" class="link-btn">${t('remove')}</button>${ui.stepper(2)}
         <button type="button" class="chip" aria-pressed="true">${t('all')}</button><button type="button" class="chip" aria-pressed="false">40×50</button><button type="button" class="icon-btn" aria-label="${t('search')}">${ui.icon('search')}</button></div>`)
     + section('Categories', `<div class="cats">${categories.map(ui.categoryTile).join('')}</div>`)
     + section('Cards', ui.productGrid(products.slice(0, 4)) + ui.skeletonCards(2))

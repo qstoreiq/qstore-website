@@ -61,10 +61,12 @@ function discountOf(prices, settings) {
 
 /**
  * lines: [{category, price, qty}]. gov: Arabic name, or ''. gift: is wrapping wanted?
+ * Only for an order from a chat: unlisted = products that aren't on the site, [{price, qty}]: they count as pieces, but never in an offer.
+ * agreed = a discount in dinars, on top of the offer. Both together are never more than the products.
  * → {pieces, products, discount, delivery, free, gift, total, freeLeft, freeLeftPieces, thirdLeft}
  * delivery is null while it isn't known: then total is without delivery.
  */
-export function quote({ lines, gov = '', gift = false }, settings = {}, now = Date.now()) {
+export function quote({ lines, gov = '', gift = false, unlisted = [], agreed = 0 }, settings = {}, now = Date.now()) {
   const ended = offerEnded(settings, now), units = [];
   let products = 0, pieces = 0;
   lines.forEach(l => {
@@ -72,11 +74,12 @@ export function quote({ lines, gov = '', gift = false }, settings = {}, now = Da
     if (l.category !== NOT_A_PIECE) pieces += l.qty;
     if (inOffer(l.category, settings, now)) for (let i = 0; i < l.qty; i++) units.push(l.price);
   });
-  const discount = Math.min(products, units.length ? discountOf(units, settings) : 0);
+  unlisted.forEach(l => { products += l.price * l.qty; pieces += l.qty; });
+  const discount = Math.min(products, (units.length ? discountOf(units, settings) : 0) + agreed);
 
   const needPieces = ended ? 0 : whole(settings.free_delivery_pieces) || 0, needAmount = ended ? 0 : whole(settings.free_delivery_from) || 0;
   const amount = products - discount;
-  const free = !!lines.length && ((needPieces > 0 && pieces >= needPieces) || (needAmount > 0 && amount >= needAmount));
+  const free = !!(lines.length + unlisted.length) && ((needPieces > 0 && pieces >= needPieces) || (needAmount > 0 && amount >= needAmount));
   const delivery = free ? 0 : deliveryFee(settings, gov);
   const giftFee = gift ? whole(settings.gift_wrap_price) || 0 : 0;
 

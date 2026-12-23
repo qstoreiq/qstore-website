@@ -35,6 +35,7 @@ const PATHS = {
   down: 'M12 5v14M6 13l6 6 6-6',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
   check: 'M5 12.500l4.500 4.500L19 7.500',
+  copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
 };
 export const icon = (name, cls = '') =>
   `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
@@ -73,6 +74,12 @@ export const outLink = (label, href) => (/^https:\/\//.test(href || '') ? `<a cl
 
 /** The offer card's title while an offer is on, or ''. It disappears by itself after offer_ends. */
 export const offerTitle = s => (s.promo_on === true && !offerEnded(s) ? pick(s, 'promo_title') : '');
+
+export const MAX_QTY = 99;
+/** − 1 + control. Buttons carry data-qty="1|-1" and data-i. */
+export const stepper = (qty, i = 0) => `<span class="stepper" role="group" aria-label="${t('quantity')}">
+  <button type="button" data-qty="1" data-i="${i}" aria-label="${t('increase')}"${qty >= MAX_QTY ? ' disabled' : ''}>${icon('plus')}</button><output>${qty}</output>
+  <button type="button" data-qty="-1" data-i="${i}" aria-label="${t('decrease')}"${qty <= 1 ? ' disabled' : ''}>${icon('minus')}</button></span>`;
 
 /* ---------- Photos and cards ---------- */
 const CARD_SIZES = '(min-width:1024px) 270px, (min-width:700px) 31vw, 46vw';

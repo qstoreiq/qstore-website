@@ -1,12 +1,12 @@
 // /p/<CODE>. Everything the product itself doesn't say comes from its category (withCategory).
-import { addAll, openCart, stepper, govOptions, chosenGov, chooseGov, addonsOf, onlyOption } from './cart.js';
+import { addAll, openCart, govOptions, chosenGov, chooseGov, addonsOf, onlyOption } from './cart.js';
 import { t, pick, formatPrice } from './i18n.js';
 import { withCategory, items, available, lowPrice, recommended, esc } from './data.js';
 import { quote, deliveryDays } from './pricing.js';
 import { daysText, faq, parcelPromise } from './content.js';
 import { pixel } from './track.js';
 import { startPage, icon, pill, heart, copyText, toast, productUrl, categoryUrl, tileStyle, categoryOf, frame, priceHtml, offerTag, outLink, phoneText,
-  sizeText, stepList, questions, reviewCard, productGrid, emptyState, whatsappPill } from './ui.js';
+  sizeText, stepList, stepper, questions, reviewCard, productGrid, emptyState, whatsappPill } from './ui.js';
 
 const code = decodeURIComponent(location.pathname.slice(3)).trim().toUpperCase();
 const FRAMED = ['paint-by-numbers', 'diamond-painting']; // every painting we sell comes on a wooden frame

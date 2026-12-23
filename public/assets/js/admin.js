@@ -2,10 +2,11 @@
 import { APPS_SCRIPT_URL, SITE_URL } from './config.js';
 import { t, pick, getLang, setLang, formatPrice, GOVERNORATES } from './i18n.js';
 import './admin-text.js';
-import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc, socialUrl } from './data.js';
-import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, stepList, track, when, orderUrl, LOGO } from './ui.js';
-import { byPlace, list, deliveryDays } from './pricing.js';
-import { govName, daysText, dateWords, savedLines, savedSums, STEPS, rank, orderPath } from './content.js';
+import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc, local, available, cleanSocial, socialUrl } from './data.js';
+import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, stepList, track, when, orderUrl, frame, tileStyle, sizeText, stepper, MAX_QTY, LOGO } from './ui.js';
+import { byPlace, list, deliveryDays, quote } from './pricing.js';
+import { govName, daysText, dateWords, sumRows, savedLines, savedSums, STEPS, rank, orderPath, orderNumber, newToken, orderParts } from './content.js';
+import { readMessage, orderPhone, tidySize, excelFile } from './admin-orders.js';
 import { support, phoneId, deviceName, switchOn, switchOff, keepOn } from './admin-alert.js';
 
 const main = document.getElementById('main');
@@ -13,7 +14,7 @@ const COLORS = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'bri
 const SUBJECTS = ['ورد', 'مناظر', 'حيوانات', 'أشخاص', 'كرتون', 'فن عالمي', 'ديكور'];
 const PHOTO_TAGS = ['final', 'box', 'size', 'close'];
 const STATUS = ['new', 'confirmed', 'packed', 'shipped', 'delivered', 'returned', 'cancelled'];
-const TOKEN_KEY = 'qs_admin_token', LAST_CATEGORY = 'qs_admin_category', WHO_KEY = 'qs_admin_who';
+const TOKEN_KEY = 'qs_admin_token', LAST_CATEGORY = 'qs_admin_category', WHO_KEY = 'qs_admin_who', CHAT_KEY = 'qs_admin_chat';
 const store = {
   get: k => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k, v) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* private mode */ } },
@@ -66,7 +67,7 @@ async function api(action, payload = {}, address = APPS_SCRIPT_URL) {
     return run();
   }
 }
-const QUIET = ['adminList', 'uploadPhoto', 'getOrder', 'setOrderStatus', 'editOrder']; // these don't change what customers see
+const QUIET = ['adminList', 'uploadPhoto', 'getOrder', 'setOrderStatus', 'editOrder', 'saveChatOrder', 'searchOrders', 'exportOrders']; // these don't change what customers see
 let siteTimer;
 /** Tells our server to fetch the change now. Several quick saves become one request. */
 function refreshSite() {
@@ -209,7 +210,7 @@ let ids = 0;
 const uid = name => `f${++ids}-${name}`; // several forms live on this page at once
 const field = (name, label, control, id = name, hint = '') => `<div class="field"><label for="${id}">${label}</label>${control}<p class="field-error" data-error="${name}" hidden></p>${hint ? `<p class="note">${hint}</p>` : ''}</div>`;
 const input = (name, label, value, extra = '', id = uid(name), hint = '') => field(name, label, `<input id="${id}" data-f="${name}" value="${esc(value)}" ${extra}>`, id, hint);
-const area = (name, label, value, id = uid(name)) => field(name, label, `<textarea id="${id}" data-f="${name}">${esc(value)}</textarea>`, id);
+const area = (name, label, value, id = uid(name), extra = '', hint = '') => field(name, label, `<textarea id="${id}" data-f="${name}" ${extra}>${esc(value)}</textarea>`, id, hint);
 /** A list, one item per line. The Sheet keeps it as "a | b". */
 const lines = (name, label, value, example = '', id = uid(name), hint = '') => field(name, `${label} <small>(${t('a_one_per_line')})</small>`,
   `<textarea id="${id}" data-f="${name}" data-lines placeholder="${esc(example)}">${esc(items(value).join('\n'))}</textarea>`, id, hint);
@@ -486,7 +487,7 @@ function upsert(p) {
 
 const views = {}; // name → {el, draw}. Views are hidden, not destroyed, so typed text survives changing tabs.
 const TABS = [['products', 'a_products', 'grid'], ['add', 'a_add', 'plus'], ['orders', 'a_orders', 'orders'], ['numbers', 'a_numbers', 'chart'], ['more', 'a_more_tab', 'dots']];
-const UNDER = { edit: 'products', bulk: 'add', alerts: 'more', categories: 'more', reviews: 'more', settings: 'more' }; // which tab stays lit
+const UNDER = { edit: 'products', bulk: 'add', chat: 'orders', alerts: 'more', categories: 'more', reviews: 'more', settings: 'more' }; // which tab stays lit
 let current = 'products', editor = null;
 
 function show(name) {
@@ -757,12 +758,12 @@ function keepOrders({ orders, numbers, counts }) {
 /** Brings new orders and numbers. Nothing typed in other tabs is touched. */
 async function reloadOrders() {
   keepOrders(await api('adminList', { only: 'orders' }));
-  views.orders.draw();
+  views.orders.refresh();
   views.numbers.draw();
 }
 async function reloadNow(button) {
   button.disabled = true;
-  try { await reloadOrders(); } catch (err) { toast(err.message, 'close'); button.disabled = false; }
+  try { await reloadOrders(); } catch (err) { toast(err.message, 'close'); } finally { button.disabled = false; }
 }
 
 const stepName = x => (STATUS.includes(x) ? t(`a_st_${x}`) : esc(x));
@@ -779,7 +780,7 @@ function since(o) {
 const isStuck = o => rank(o.status) < rank('delivered') && Date.now() - new Date(since(o).length > 16 ? since(o) : `${since(o).replace(' ', 'T')}:00+03:00`) > 3 * 864e5;
 /** The order went on, and nobody told the customer or answered "not now". Orders from before the steps were written down stay quiet. */
 const isUntold = o => o.status !== 'new' && o.history?.length > 0 && o.told !== o.status && rank(o.status) >= rank(o.told || 'new');
-const orderMarks = o => [isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) }), isUntold(o) && t('a_not_told')].filter(Boolean);
+const orderMarks = o => [o.returned_before > 0 && t('a_warn_ret', { r: o.returned_before }), isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) }), isUntold(o) && t('a_not_told')].filter(Boolean);
 
 /* The messages to a customer. The name and number on a gift order belong to the person who gets it, so they are never greeted by name. */
 
@@ -806,17 +807,22 @@ function orderText(o) {
 const orderChat = o => `https://wa.me/964${o.phone.replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(orderText(o))}`;
 
 let nameAsked = false; // "no name" counts until this page is opened again
+/** Who works on this phone? Asked before the first change that carries a name, and only while names are in the settings. */
+const mustAskName = () => !nameAsked && !who() && items(db.private_settings?.team_names).length > 0;
+const whoChips = () => `<p><b>${t('a_al_who')}</b></p><div class="wrap-chips">${items(db.private_settings.team_names).map(x => `<button type="button" class="chip" data-who="${esc(x)}">${esc(x)}</button>`).join('')}<button type="button" class="chip" data-who="">${t('a_al_nobody')}</button></div>`;
+const keepName = name => { nameAsked = true; if (name) store.set(WHO_KEY, name); };
 
 /** One order with everything that was saved. A change shows at once and is saved behind it. onChange() draws the list again. */
 function openOrder(o, onChange) {
   const d = openDrawer({ title: o.order_no, cls: 'order-drawer' }), body = d.querySelector('.drawer-body'), foot = d.querySelector('.drawer-foot');
   let saved = { ...o }, queue = Promise.resolve(), waiting = 0, sentAny = false, naming = '';
 
-  const row = (label, value) => (value ? `<div><dt>${label}</dt><dd>${value}</dd></div>` : '');
+  /** copy = the part of the order that the button beside it copies: the team types it into the courier's form. */
+  const row = (label, value, copy = '') => (value ? `<div${copy ? ' class="has-copy"' : ''}><dt>${label}</dt><dd>${value}</dd>${copy ? `<button type="button" class="icon-btn" data-copy="${copy}" aria-label="${t('a_copy_x', { x: label })}">${icon('copy')}</button>` : ''}</div>` : '');
   function details() {
     const account = socialUrl(o.social || ''), shown = `<bdi>${esc(String(o.social || '').replace(/^https:\/\/(www\.)?/, ''))}</bdi>`;
-    return `<dl class="order-facts">${row(t('f_name'), esc(o.name))}
-      ${row(t('f_phone'), `<a href="tel:${esc(o.phone)}"><bdi dir="ltr">${esc(o.phone)}</bdi></a>`)}${row(t('f_gov'), esc(govName(o.gov)))}${row(t('a_s_address'), esc(o.area))}
+    return `<dl class="order-facts">${row(t('f_name'), esc(o.name), 'name')}
+      ${row(t('f_phone'), `<a href="tel:${esc(o.phone)}"><bdi dir="ltr">${esc(o.phone)}</bdi></a>`, 'phone')}${row(t('f_gov'), esc(govName(o.gov)))}${row(t('a_s_address'), esc(o.area), 'area')}
       ${row(t('a_account'), o.social && (account ? `<a href="${esc(account)}" target="_blank" rel="noopener">${shown}</a>` : shown))}
       ${row(t('a_order_notes'), esc(o.notes))}${o.gift ? row(t('a_order_gift'), esc(o.gift_note) || t('a_yes')) : ''}</dl>`;
   }
@@ -830,7 +836,7 @@ function openOrder(o, onChange) {
 
   /** One question at a time: who works here, tell the customer, or the next step. */
   function footer() {
-    if (naming) return `<p><b>${t('a_al_who')}</b></p><div class="wrap-chips">${items(db.private_settings.team_names).map(x => `<button type="button" class="chip" data-who="${esc(x)}">${esc(x)}</button>`).join('')}<button type="button" class="chip" data-who="">${t('a_al_nobody')}</button></div>`;
+    if (naming) return whoChips();
     const wait = waiting ? ' disabled' : '', back = previous(), undo = back ? `<button type="button" class="link-btn" data-undo${wait}>${t('a_undo')}</button>` : '';
     if (isUntold(o)) return `<p><b>${t('a_tell', { name: o.gift ? t('a_the_customer') : esc(firstName(o.name)) })}</b></p>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}${contact('primary')}<div class="foot-row"><button type="button" class="link-btn" data-not-now>${t('a_tell_no')}</button>${undo}</div>`;
     const path = stepsOf(STEPS), next = path[path.indexOf(o.status) + 1], onWay = STEPS.includes(o.status);
@@ -875,7 +881,7 @@ function openOrder(o, onChange) {
   }
   const setTold = step => change({ told: step }, 'editOrder', { changes: { told: step } });
   function setStep(step) {
-    if (!nameAsked && !who() && items(db.private_settings?.team_names).length) { naming = step; draw(); return; }
+    if (mustAskName()) { naming = step; draw(); return; }
     const goesBack = rank(step) < rank(o.status), at = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 16).replace('T', ' '); // Baghdad
     change({ status: step, ...(o.history && { history: [...o.history, { at, step, who: who() }] }) }, 'setOrderStatus', { status: step, who: who() });
     if (goesBack && o.told && rank(o.told) > rank(step)) setTold(step); // so that the question comes again when the order gets there once more
@@ -890,6 +896,7 @@ function openOrder(o, onChange) {
     e.querySelector('[data-save]').addEventListener('click', () => saving(e, async () => {
       const changes = Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== before[k]));
       if (Object.keys(changes).length) { await send('editOrder', { changes }); toast(t('a_saved')); }
+      if (changes.phone) load({ returned_before: 0 }); // another number has other orders behind it
       closeDrawer(e);
     }));
   }
@@ -897,69 +904,324 @@ function openOrder(o, onChange) {
   d.addEventListener('click', e => {
     const step = e.target.closest('[data-step]')?.dataset.step, name = e.target.closest('[data-who]')?.dataset.who;
     if (step) setStep(step);
-    else if (name !== undefined) { nameAsked = true; if (name) store.set(WHO_KEY, name); const chosen = naming; naming = ''; setStep(chosen); }
+    else if (name !== undefined) { keepName(name); const chosen = naming; naming = ''; setStep(chosen); }
     else if (e.target.closest('[data-undo]')) setStep(previous());
     else if (e.target.closest('[data-not-now]')) setTold(o.status);
     else if (e.target.closest('[data-tell]')) {
       if (o.gift) copyText(orderText(o), t('a_message_copied'));
       if (isUntold(o)) setTimeout(() => setTold(o.status)); // after WhatsApp opened: the link must still be there for this tap
-    } else if (e.target.closest('[data-edit-order]')) edit();
+    } else if (e.target.closest('[data-copy]')) copyText(o[e.target.closest('[data-copy]').dataset.copy]);
+    else if (e.target.closest('[data-edit-order]')) edit();
   });
   draw();
-  // The list has everything but the products, and someone else may have changed the order since.
-  if (db.script >= 2) api('getOrder', orderId(o)).then(({ order }) => { if (!sentAny) { Object.assign(o, order); saved = { ...o }; refresh(); } }).catch(err => toast(err.message, 'close'));
+  /** The list has everything but the products, and someone else may have changed the order since. A change made here in the meantime wins. */
+  function load(before = {}) {
+    sentAny = false;
+    api('getOrder', orderId(o)).then(({ order }) => { if (!sentAny) { Object.assign(o, before, order); saved = { ...o }; refresh(); } }).catch(err => toast(err.message, 'close'));
+  }
+  if (db.script >= 2) load();
   return d;
 }
 
+/** The words in the Excel file are always Arabic, whatever this page shows. */
+const inArabic = (key, value) => (key === 'status' ? STATUS.includes(value) && t(`a_st_${value}`, {}, 'ar') : SOURCES.includes(value || 'direct') && t(`a_src_${value || 'direct'}`, {}, 'ar')) || value;
+
 function ordersView(el) {
-  const filter = { status: '', limit: 30 };
-  const card = o => `<article class="order" data-no="${esc(o.order_no)}"><button type="button" class="order-open" data-order="${db.orders.indexOf(o)}">
+  const filter = { status: '', limit: 30, q: '', from: '', to: '' };
+  let found = null, turn = 0, timer, file = null; // found = the script's answer {orders, total, status, key}; null = the newest orders, which are already here
+  const shown = () => found?.orders || db.orders, older = () => Object.values(db.older).reduce((a, b) => a + b, 0);
+  /** What is searched for, or null when nothing is typed and no day is chosen. */
+  const words = () => { const { q, from, to } = filter, text = q.trim(); return text.length > 1 || from || to ? { q: text.length > 1 ? text : '', from, to } : null; };
+  /** Everything that was found is here, so another step needs no new question. */
+  const isWhole = x => !x.status && x.total <= x.orders.length;
+
+  const card = (o, i) => `<article class="order" data-no="${esc(o.order_no)}"><button type="button" class="order-open" data-order="${i}">
     <span class="order-head"><b><bdi dir="ltr">${esc(o.order_no)}</bdi></b><small class="num">${when(o.created_at)}</small></span>
     <span class="order-head"><span><b>${esc(o.name)}</b> · ${esc(govName(o.gov))}</span><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span></span>
     <span class="num">${t('kit_pieces')}: ${Number(o.pieces) || 0} · <b>${formatPrice(o.total)}</b>${o.gift ? ` · ${t('a_order_gift')}` : ''}</span>
     ${orderMarks(o).map(x => `<span class="order-mark">${x}</span>`).join('')}</button></article>`;
+  const say = html => { const note = el.querySelector('.search-note'); if (note) note.innerHTML = html; };
 
+  /** The numbers beside the steps are left out while only a part of what was found is here. */
   function drawFilter() {
-    const n = x => db.orders.filter(o => o.status === x).length + (db.older[x] || 0), shown = stepsOf(STATUS), all = db.orders.length + Object.values(db.older).reduce((a, b) => a + b, 0);
-    el.querySelector('.chips').innerHTML = [['', t('all'), all], ...shown.map(x => [x, t(`a_st_${x}`), n(x)])].map(([x, name, count]) => `<button type="button" class="chip" data-filter="${x}" aria-pressed="${x === filter.status}">${name} <span class="num">${count}</span></button>`).join('');
+    const some = words() ? found?.orders || [] : db.orders, known = !words() || (found && isWhole(found));
+    const count = x => (x ? some.filter(o => o.status === x).length : some.length) + (words() ? 0 : x ? db.older[x] || 0 : older());
+    el.querySelector('.chips').innerHTML = [['', t('all')], ...stepsOf(STATUS).map(x => [x, t(`a_st_${x}`)])].map(([x, name]) => `<button type="button" class="chip" data-filter="${x}" aria-pressed="${x === filter.status}">${name}${known ? ` <span class="num">${count(x)}</span>` : ''}</button>`).join('');
   }
   function drawList() {
-    const found = db.orders.filter(o => !filter.status || o.status === filter.status);
-    el.querySelector('.orders').innerHTML = found.length
-      ? found.slice(0, filter.limit).map(card).join('') + (found.length > filter.limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : '')
-      : emptyState(t('a_no_orders'));
+    const all = shown(), some = all.flatMap((o, i) => (!filter.status || o.status === filter.status ? [card(o, i)] : [])), rest = found ? found.total - all.length : filter.status ? 0 : older();
+    const box = el.querySelector('.orders');
+    box.removeAttribute('aria-busy');
+    box.innerHTML = (some.length ? some.slice(0, filter.limit).join('') : emptyState(t('a_no_orders')))
+      + (some.length > filter.limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : rest > 0 ? `<p class="note">${t('a_newest', { n: all.length, all: all.length + rest })}</p>` : '');
+    say(found && words() ? t('search_count', { n: found.total }) : '');
     drawFilter();
   }
-  function draw() {
-    el.innerHTML = `<div class="view-head"><h1 class="title">${t('a_orders')}</h1><button type="button" class="back-pill" data-reload>${t('a_reload')}</button></div><div class="chips"></div><div class="orders"></div>`;
+
+  /** Shows what fits the words, the days and the step. This phone holds only the newest 300 orders, so the script looks through all of them. again = also when the answer is already here. */
+  async function update(again = false) {
+    clearTimeout(timer);
+    dropFile();
+    const mine = ++turn, asked = words(), key = JSON.stringify(asked);
+    if (!asked && !(db.older[filter.status] > 0)) found = null;
+    else if (again || found?.key !== key || !(isWhole(found) || found.status === filter.status)) {
+      const look = async status => ({ ...await api('searchOrders', { ...asked, status }), status, key });
+      say(t('a_finding'));
+      el.querySelector('.orders').setAttribute('aria-busy', 'true');
+      try {
+        let answer = await look(asked ? '' : filter.status); // first without the step: when everything fits here, the steps can be changed at once
+        if (mine === turn && filter.status && answer.status !== filter.status && !isWhole(answer)) answer = await look(filter.status);
+        if (mine !== turn) return; // something else was typed since
+        found = answer;
+      } catch (err) {
+        if (mine === turn) say(`${esc(err.message)} <button type="button" class="link-btn" data-again>${t('retry')}</button>`);
+        return;
+      }
+    }
     drawList();
   }
-  /** The list may have been loaded again while the order is open. */
-  function open(o) {
-    const d = openOrder(o, changed => { const i = db.orders.findIndex(x => sameOrder(x, changed)); if (i >= 0) db.orders[i] = changed; drawList(); });
-    d.addEventListener('close', () => el.querySelector(`[data-order="${db.orders.findIndex(x => sameOrder(x, o))}"]`)?.focus({ preventScroll: true })); // the button that opened it was drawn again
+  const changed = () => { filter.limit = 30; update(); };
+
+  function draw() {
+    const day = (name, label) => `<div class="field"><label for="order-${name}">${label}</label><input id="order-${name}" type="date" data-day="${name}" value="${filter[name]}"></div>`;
+    el.innerHTML = `<div class="view-head"><h1 class="title">${t('a_orders')}</h1><button type="button" class="back-pill" data-reload>${t('a_reload')}</button></div>
+      ${db.script >= 2 ? `${pill(t('a_chat_order'), { cls: 'pill-wide', attrs: 'data-tab="chat"' })}
+      <label class="field order-find"><span class="sr-only">${t('a_find')}</span><input type="search" enterkeyhint="search" autocomplete="off" maxlength="100" placeholder="${t('a_find')}" value="${esc(filter.q)}"></label>
+      <details class="more-fields"${el.querySelector('details[open]') ? ' open' : ''}><summary>${t('a_dates_excel')}</summary><div class="two">${day('from', t('a_from'))}${day('to', t('a_to'))}</div>
+        ${pill(t('a_xlsx'), { kind: 'secondary', cls: 'pill-wide', attrs: 'data-excel' })}<p class="note">${t('a_xlsx_note')}</p><div class="excel-file" role="status"></div></details>
+      <p class="search-note" role="status"></p>` : ''}<div class="chips"></div><div class="orders"></div>`;
+    update();
   }
 
-  /** From a tapped alert: opens that order, or with no number shows every order that waits. */
+  /* The Excel file: what is searched, in the chosen step. Without a search: every order. */
+
+  function dropFile() {
+    if (file) URL.revokeObjectURL(file.url);
+    file = null;
+    el.querySelector('.excel-file')?.replaceChildren();
+  }
+  async function excel(button) {
+    dropFile();
+    const box = el.querySelector('.excel-file'), mine = turn;
+    button.disabled = true;
+    box.textContent = t('a_xlsx_wait');
+    try {
+      const { columns, rows } = await api('exportOrders', { ...words(), status: filter.status });
+      if (mine !== turn) return; // another search since: this file would hold the wrong orders
+      if (!rows.length) { box.textContent = t('a_no_orders'); return; }
+      const name = `QStore-${new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10)}.xlsx`; // Baghdad's day
+      const data = new File([excelFile(columns, rows, inArabic)], name, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      file = { data, url: URL.createObjectURL(data) };
+      // An app on the iPhone's home screen can't download. It hands the file to the phone's own menu, and that needs a tap of its own.
+      const share = /^iP/.test(deviceName()) && navigator.canShare?.({ files: [data] });
+      box.innerHTML = `<p>${t('a_xlsx_ready', { n: rows.length })}</p>${pill(t('a_xlsx_save'), share ? { attrs: 'data-share' } : { href: file.url, attrs: `download="${name}"` })}`;
+      if (!share) box.querySelector('a').click();
+    } catch (err) { box.textContent = err.message; } finally { button.disabled = false; }
+  }
+
+  function open(o) {
+    const d = openOrder(o, now => { // both lists may have been loaded again while the order is open
+      [db.orders, found?.orders].forEach(all => { const i = all ? all.findIndex(x => sameOrder(x, now)) : -1; if (i >= 0) all[i] = now; });
+      drawList();
+    });
+    d.addEventListener('close', () => el.querySelector(`[data-order="${shown().findIndex(x => sameOrder(x, o))}"]`)?.focus({ preventScroll: true })); // the button that opened it was drawn again
+  }
+  /** From a tapped alert or the chat form: opens that order, or with no number shows every order that waits. */
   function find(no) {
     const at = db.orders.findIndex(o => o.order_no === no);
-    Object.assign(filter, { status: no ? '' : 'new', limit: Math.max(30, at + 1) });
-    drawList();
+    Object.assign(filter, { status: no ? '' : 'new', limit: Math.max(30, at + 1), q: '', from: '', to: '' });
+    draw();
     if (!no) return;
     if (at < 0) { el.querySelector('.orders').insertAdjacentHTML('afterbegin', `<p class="notice" role="status">${t('a_order_late')}</p>`); return; }
     el.querySelector(`[data-order="${at}"]`).scrollIntoView({ block: 'center' });
     if (!document.querySelector(`.order-drawer[aria-label="${no}"]`)) open(db.orders[at]);
   }
 
+  el.addEventListener('input', e => {
+    const { day } = e.target.dataset;
+    if (day) filter[day] = e.target.value; else filter.q = e.target.value;
+    clearTimeout(timer);
+    timer = setTimeout(changed, 600); // not a question for every letter
+  });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.type === 'search') { e.target.blur(); changed(); } });
   el.addEventListener('click', e => {
-    const order = e.target.closest('[data-order]'), chip = e.target.closest('[data-filter]');
-    if (order) open(db.orders[order.dataset.order]);
-    else if (chip) { filter.status = chip.dataset.filter; filter.limit = 30; drawList(); }
-    else if (e.target.closest('[data-more]')) { filter.limit += 30; drawList(); }
-    else if (e.target.closest('[data-reload]')) reloadNow(e.target.closest('[data-reload]'));
+    const hit = q => e.target.closest(q), order = hit('[data-order]'), chip = hit('[data-filter]');
+    if (order) open(shown()[order.dataset.order]);
+    else if (chip) { filter.status = chip.dataset.filter; changed(); }
+    else if (hit('[data-more]')) { filter.limit += 30; drawList(); }
+    else if (hit('[data-again]')) update();
+    else if (hit('[data-excel]')) excel(hit('[data-excel]'));
+    else if (hit('[data-share]')) navigator.share({ files: [file.data] }).catch(() => { /* closed without saving: the button is still there */ });
+    else if (hit('[data-reload]')) reloadNow(hit('[data-reload]'));
   });
   draw();
-  return { draw, find };
+  return { draw, find, refresh: () => update(true) };
+}
+
+/* ---------- An order from a chat or a call ---------- */
+
+const LEAST = 250; // the smallest note there is: "15" for 15,000 is a slip
+const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim(), dinars = v => Number(digits(v));
+
+/** The team writes the order, and it is saved like one from the site. What is typed stays on this phone, because the team goes back and forth between here and the chat. */
+function chatView(el) {
+  const blank = () => ({ paste: '', got: {}, source: '', name: '', phone: '', social: '', gov: '', area: '', lines: [], gift: false, gift_note: '', agreed: '', notes: '', team_note: '' });
+  let draft = blank(), sent = {}, query = ''; // sent = the number and the secret of the last try
+  try { const kept = JSON.parse(store.get(CHAT_KEY)); draft = { ...draft, ...kept.draft }; sent = kept.sent || {}; } catch { /* nothing kept */ }
+  const keep = () => store.set(CHAT_KEY, JSON.stringify({ draft, sent })), $ = q => el.querySelector(q);
+
+  /** A line with today's name, price and photo of the product, or with what the team typed for a product that isn't on the site. */
+  function real(l) {
+    if (l.own) return { name_ar: oneLine(l.name_ar), option: tidySize(oneLine(l.option)), price: dinars(l.price), qty: l.qty };
+    const p = db.products.find(x => x.code === l.code), o = p?.options.find(x => x.label === l.option);
+    return p && (o || !l.option) ? { ...l, name_ar: p.name_ar, name_en: p.name_en, size: p.size, price: o ? o.price : p.price_iqd, photo: p.photos[0] || '', category: p.category } : l; // deleted since: as it was then
+  }
+  const all = () => draft.lines.map(real), isGift = () => draft.gift && db.settings.gift_on !== false;
+  const sum = () => quote({ lines: all().filter(l => l.code), unlisted: all().filter(l => !l.code), gov: draft.gov, gift: isGift(), agreed: dinars(draft.agreed) }, db.settings);
+
+  /* Lines, search results and sums are drawn alone, so that the box someone types in is never drawn again. */
+
+  function line(l, i) {
+    const tools = `<div class="line-row">${stepper(l.qty, i)}<button type="button" class="link-btn" data-remove="${i}">${t('remove')}</button></div>`, r = real(l);
+    const own = (key, label, extra) => { const name = `own-${i}-${key}`; return field(name, label, `<input id="${name}" data-own="${key}" data-i="${i}" value="${esc(l[key])}" autocomplete="off" ${extra}>`); };
+    if (l.own) return `<div class="box own-item">${own('name_ar', t('a_free_item'), 'maxlength="120" dir="auto"')}<div class="two">${own('option', `${t('a_free_size')} <small>(${t('optional')})</small>`, 'maxlength="40" dir="auto"')}${own('price', t('a_price'), 'inputmode="numeric" maxlength="12"')}</div>${tools}</div>`;
+    return `<div class="line" style="${tileStyle(categoryBySlug(r.category)?.color)}">${frame(r.photo, r.category, { sizes: '76px', widths: [200, 400] })}<div><p class="line-name">${esc(pick(r, 'name'))}</p>
+      <p class="card-meta"><bdi>${esc(l.code)}</bdi>${l.option ? ` · ${sizeText(l.option)}` : ''}</p><p class="num"><b>${formatPrice(r.price * l.qty)}</b></p>${tools}</div></div>`;
+  }
+  function drawSums() { $('.sum').innerHTML = draft.lines.length ? sumRows(sum(), draft.gov, t(db.settings.delivery_fees && !draft.gov ? 'delivery_choose' : 'delivery_ask')) : ''; }
+  function drawLines() { $('.chat-lines').innerHTML = draft.lines.map(line).join(''); drawSums(); }
+  function drawHits() {
+    const hits = query.trim() ? searchProducts(newestFirst(db.products), query).slice(0, 8) : [];
+    $('.chat-hits').innerHTML = hits.map(p => `<div class="suggest" style="${tileStyle(categoryBySlug(p.category)?.color)}">${frame(p.photos[0], p.category, { sizes: '56px', widths: [200] })}<div><p>${esc(pick(p, 'name'))}</p>
+      <p class="card-meta">${[`<bdi>${esc(p.code)}</bdi>`, !available(p) && t('sold_out'), p.status !== 'active' && t('a_hidden')].filter(Boolean).join(' · ')}</p>
+      <div class="wrap-chips">${(p.options.length ? p.options : [{ label: '', price: p.price_iqd }]).map(o => `<button type="button" class="chip" data-put="${esc(p.code)}" data-option="${esc(o.label)}">${icon('plus')}<span>${o.label ? `${sizeText(o.label)} · ` : ''}${formatPrice(o.price)}</span></button>`).join('')}</div></div></div>`).join('')
+      || (query.trim() ? `<p class="note">${t('a_none')}</p>` : '');
+  }
+  function draw() {
+    const wrap = Number(db.settings.gift_wrap_price) > 0 ? ` <small class="card-meta">${t('gift_wrap', { price: formatPrice(db.settings.gift_wrap_price) })}</small>` : '';
+    el.innerHTML = `${backTo('orders')}<div class="view-head"><h1 class="title">${t('a_chat_order')}</h1><button type="button" class="link-btn" data-clear>${t('clear')}</button></div><p class="note">${t('a_chat_kept')}</p>
+      ${area('paste', t('a_chat_paste'), draft.paste, uid('paste'), 'dir="auto"', t('a_chat_paste_hint'))}
+      <fieldset class="choose"><legend>${t('a_chat_from')}</legend><div class="wrap-chips">${CHAT_FROM.map(([x, name]) => `<button type="button" class="chip" data-from="${x}" aria-pressed="${x === draft.source}">${t(name)}</button>`).join('')}</div><p class="field-error" data-error="source" hidden></p></fieldset>
+      ${input('name', t('f_name'), draft.name, 'maxlength="80" dir="auto" autocomplete="off"')}
+      ${input('phone', t('f_phone'), draft.phone, 'type="tel" maxlength="24" dir="ltr" autocomplete="off" placeholder="07XXXXXXXXX"')}
+      ${input('social', `${t('a_account')} <small>(${t('optional')})</small>`, draft.social, 'maxlength="300" dir="auto" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"')}
+      ${select('gov', t('f_gov'), draft.gov, [['', t('f_gov_ph')], ...GOVERNORATES.map(([ar]) => [ar, govName(ar)])])}
+      ${area('area', t('f_area'), draft.area, uid('area'), 'dir="auto"')}
+      <h2 tabindex="-1">${t('step_products')}</h2><div class="chat-lines"></div><p class="field-error" data-error="items" hidden></p>
+      <label class="field chat-find"><span class="sr-only">${t('search_ph')}</span><input type="search" data-find autocomplete="off" placeholder="${t('search_ph')}" value="${esc(query)}"></label><div class="chat-hits"></div>
+      <button type="button" class="back-pill" data-add-own>${icon('plus')}${t('a_free_item')}</button>
+      ${db.settings.gift_on === false ? '' : `<div class="gift-box"><label class="tick"><input type="checkbox" data-f="gift"${draft.gift ? ' checked' : ''}><span>${t('is_gift')}${wrap}</span></label><div data-gift${draft.gift ? '' : ' hidden'}>${area('gift_note', t('gift_note'), draft.gift_note, uid('gift'), 'maxlength="150" dir="auto"')}</div></div>`}
+      ${input('agreed', `${t('a_agreed')} <small>(${t('optional')})</small>`, draft.agreed, 'inputmode="numeric" maxlength="12" autocomplete="off"')}
+      ${area('notes', t('a_order_notes'), draft.notes, uid('notes'), 'maxlength="500" dir="auto"')}${area('team_note', t('a_team_note'), draft.team_note, uid('team'), 'maxlength="500" dir="auto"')}
+      <dl class="sum"></dl>${saveBar(t('a_chat_save'))}`;
+    drawLines();
+    drawHits();
+  }
+
+  /** What the message says goes into the fields, except where the team wrote something else. */
+  function read() {
+    const got = readMessage(draft.paste);
+    for (const [name, value] of Object.entries(got)) {
+      if (draft[name] !== (draft.got[name] || '') || draft[name] === value) continue;
+      draft[name] = value;
+      $(`[data-f="${name}"]`).value = value;
+      $(`[data-error="${name}"]`).hidden = true;
+    }
+    draft.got = got;
+  }
+  bind(el, live(() => draft), name => {
+    if (name === 'paste') read();
+    if (name === 'gift') $('[data-gift]').hidden = !draft.gift;
+    drawSums();
+    keep();
+  });
+
+  function wrong() {
+    const e = {}, off = dinars(draft.agreed);
+    if (!draft.source) e.source = t('a_err_from');
+    if (!oneLine(draft.name)) e.name = t('a_err_name');
+    if (!/^07\d{9}$/.test(orderPhone(draft.phone))) e.phone = t('err_phone');
+    if (!draft.gov) e.gov = t('err_gov');
+    if (oneLine(draft.area).length > 200) e.area = t('a_err_area');
+    if (!draft.lines.length) e.items = t('a_err_items');
+    draft.lines.forEach((l, i) => {
+      if (l.own && !oneLine(l.name_ar)) e[`own-${i}-name_ar`] = t('a_err_own');
+      if (l.own && dinars(l.price) < LEAST) e[`own-${i}-price`] = t('a_err_least');
+    });
+    if (off && off < LEAST) e.agreed = t('a_err_least');
+    return e;
+  }
+  async function save() {
+    if (!showErrors(el, wrong())) return;
+    if (mustAskName()) { $('.save-bar').innerHTML = whoChips(); $('[data-who]').focus(); return; }
+    const q = sum(), gift = isGift();
+    const order = {
+      source: draft.source, name: oneLine(draft.name), phone: orderPhone(draft.phone), social: cleanSocial(draft.social), gov: draft.gov, area: oneLine(draft.area), notes: draft.notes.trim(), team_note: draft.team_note.trim(),
+      gift, gift_note: gift ? oneLine(draft.gift_note) : '', ...orderParts(all()), products_total: q.products, discount: q.discount, delivery: q.delivery ?? '', gift_fee: q.gift, total: q.total, lang: 'ar',
+    };
+    const text = JSON.stringify(order);
+    if (text !== sent.text) sent = { text, order_no: orderNumber(), token: newToken() }; // saved again without a change, for example after a lost answer: still the same order
+    keep();
+    await saving(el, async () => {
+      const answer = await api('saveChatOrder', { who: who(), order: { ...order, order_no: sent.order_no, token: sent.token } });
+      clear();
+      db.orders = [answer.order, ...db.orders.filter(o => !sameOrder(o, answer.order))];
+      loadedAt = 0; // the numbers are old now
+      show('orders');
+      views.orders.find(answer.order.order_no);
+      toast(t('a_saved'));
+    });
+  }
+  function clear() {
+    [draft, sent, query] = [blank(), {}, ''];
+    store.set(CHAT_KEY, null);
+    draw();
+  }
+
+  el.addEventListener('input', e => {
+    const { own, i, find } = e.target.dataset;
+    if (find !== undefined) { query = e.target.value; drawHits(); }
+    if (!own) return;
+    draft.lines[i][own] = e.target.value;
+    $(`[data-error="${e.target.id}"]`).hidden = true;
+    drawSums();
+    keep();
+  });
+  /** After a change of the lines. The button that was tapped was drawn again, so the focus goes to what comes next. */
+  function linesChanged(focus) {
+    $('[data-error="items"]').hidden = true;
+    drawLines();
+    keep();
+    $(focus)?.focus();
+  }
+  el.addEventListener('click', e => {
+    const hit = q => e.target.closest(q), from = hit('[data-from]'), put = hit('[data-put]'), qty = hit('[data-qty]'), remove = hit('[data-remove]'), name = hit('[data-who]');
+    if (from) {
+      draft.source = from.dataset.from;
+      el.querySelectorAll('[data-from]').forEach(b => b.setAttribute('aria-pressed', b === from));
+      $('[data-error="source"]').hidden = true;
+      keep();
+    } else if (put) {
+      const { put: code, option } = put.dataset, at = draft.lines.findIndex(l => l.code === code && l.option === option);
+      if (at >= 0) draft.lines[at].qty = Math.min(MAX_QTY, draft.lines[at].qty + 1); else draft.lines.push(real({ code, option, qty: 1 }));
+      $('[data-find]').value = query = '';
+      drawHits();
+      linesChanged(`[data-i="${at < 0 ? draft.lines.length - 1 : at}"][data-qty="1"]`);
+      toast(t('a_put_in'));
+    } else if (hit('[data-add-own]')) {
+      draft.lines.push({ own: true, name_ar: '', option: '', price: '', qty: 1 });
+      linesChanged(`#own-${draft.lines.length - 1}-name_ar`);
+    } else if (qty) {
+      const { i, qty: step } = qty.dataset, l = draft.lines[i];
+      l.qty = Math.min(MAX_QTY, Math.max(1, l.qty + Number(step)));
+      linesChanged(`[data-i="${i}"][data-qty="${l.qty === 1 ? 1 : l.qty === MAX_QTY ? -1 : step}"]`);
+    } else if (remove) { draft.lines.splice(remove.dataset.remove, 1); linesChanged('h2'); }
+    else if (name) { keepName(name.dataset.who); $('.save-bar').outerHTML = saveBar(t('a_chat_save')); save(); }
+    else if (hit('[data-save]')) save();
+    else if (hit('[data-clear]') && confirm(t('a_chat_clear'))) { clear(); scrollTo(0, 0); }
+  });
+  draw();
+  return { draw, refresh: () => { drawLines(); drawHits(); } }; // a price may have been changed in another tab
 }
 
 /** The alert that was tapped: an order number, 'wait' or 'test' (see message() in worker/push.js). It comes in the address, or as a message when this page is already open. */
@@ -979,7 +1241,8 @@ async function openTapped(reload) {
 
 const LINKS = [['bio', 'a_src_bio'], ['story', 'a_src_story'], ['ads', 'a_src_ads'], ['reply', 'a_src_reply']]; // saved with each order as its source
 const sourceLink = source => `${SITE_URL}/?utm_source=${source}`;
-const SOURCES = ['direct', 'bio', 'story', 'ads', 'reply', 'instagram', 'facebook', 'tiktok', 'google', 'whatsapp'];
+const CHAT_FROM = [['chat-instagram', 'instagram'], ['chat-whatsapp', 'whatsapp'], ['chat-facebook', 'facebook'], ['chat-phone', 'call_us']]; // where an order from a chat came from
+const SOURCES = ['direct', 'bio', 'story', 'ads', 'reply', 'instagram', 'facebook', 'tiktok', 'google', 'whatsapp', ...CHAT_FROM.map(([x]) => x)];
 const sourceName = x => (SOURCES.includes(x) ? t(`a_src_${x}`) : `<bdi>${esc(x)}</bdi>`);
 
 function numbersView(el) {
@@ -1024,7 +1287,7 @@ function moreView(el) {
       try { await api('refresh'); toast(t('a_refreshed')); } catch (err) { toast(err.message, 'close'); }
       b.disabled = false;
     } else if (e.target.closest('[data-lang]')) setLang(getLang() === 'ar' ? 'en' : 'ar');
-    else if (e.target.closest('[data-logout]')) { store.set(TOKEN_KEY, null); location.reload(); }
+    else if (e.target.closest('[data-logout]')) { store.set(TOKEN_KEY, null); store.set(CHAT_KEY, null); location.reload(); }
   });
   draw();
   return { draw };
@@ -1314,7 +1577,7 @@ async function start() {
   db.numbers ||= { week: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, last: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, searches: [] };
   keepOrders(db);
   main.innerHTML = '';
-  for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, numbers: numbersView, ...(db.script >= 2 ? { alerts: alertsView } : {}), more: moreView, categories: categoriesView, reviews: reviewsView, settings: settingsView })) addView(name, build);
+  for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, ...(db.script >= 2 ? { chat: chatView, alerts: alertsView } : {}), numbers: numbersView, more: moreView, categories: categoriesView, reviews: reviewsView, settings: settingsView })) addView(name, build);
   drawTabs();
   drawAlarm();
   show('products');
@@ -1332,6 +1595,7 @@ async function start() {
     else if (tab === 'products' && current === 'edit') views.edit.el.querySelector('[data-back]').click();
     else show(tab);
     if (tab === 'alerts') views.alerts.load();
+    if (tab === 'chat') views.chat.refresh();
     if (['orders', 'numbers'].includes(tab) && Date.now() - loadedAt > 60_000) reloadOrders().catch(() => { /* the button is there to try again */ });
   });
   document.addEventListener('qs:lang', () => { Object.values(views).forEach(v => v.draw()); drawTabs(); drawAlarm(); show(current); });

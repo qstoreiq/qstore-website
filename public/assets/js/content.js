@@ -58,6 +58,25 @@ export function faq(s) {
 
 /* ---------- An order ---------- */
 
+export function orderNumber(now = new Date()) {
+  const two = n => String(n).padStart(2, '0');
+  const date = two(now.getFullYear() % 100) + two(now.getMonth() + 1) + two(now.getDate());
+  return `QS-${date}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
+}
+/** The secret in the address of the order's own page. Nobody can guess it. */
+export const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => '23456789abcdefghjkmnpqrstuvwxyz'[n % 31]).join('');
+
+/**
+ * What is saved about the products. list: [{code, name_ar, option, size, qty, price, photo}]; a product that isn't on the site has no code.
+ * items = the text in the Sheet. lines = for the order's own page: what to pack, with its photo.
+ */
+export const orderParts = list => ({
+  items: list.map(l => `${l.name_ar}${l.option ? ` (${l.option})` : ''} × ${l.qty} = ${formatPrice(l.price * l.qty, 'ar')}`).join('\n'),
+  codes: list.filter(l => l.code).map(l => `${l.code}x${l.qty}`).join(', '),
+  pieces: list.reduce((n, l) => n + l.qty, 0),
+  lines: list.map(l => ({ c: l.code || '', n: l.name_ar, s: l.option || l.size || '', q: l.qty, u: l.price, p: l.photo || '' })),
+});
+
 /** Products, discount, delivery, gift, total. The same rows in the cart, on the order page and in the admin. unknown = what stands there without a delivery price. */
 export function sumRows(q, gov, unknown = t('delivery_ask')) {
   const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
@@ -75,7 +94,7 @@ export function savedLines(o, products = [], categories = []) {
   if (!o.lines?.length) return `<p class="order-items">${sizeText(o.items)}</p>`; // an order from before the photos
   return `<div class="order-lines">${o.lines.map(l => {
     const p = products.find(x => x.code === l.c), color = categories.find(c => c.slug === p?.category)?.color;
-    return `<div class="line" style="${tileStyle(color)}">${frame(l.p || p?.photos?.[0], p?.category, { sizes: '116px', widths: [200, 400] })}<div>
+    return `<div class="line" style="${tileStyle(color)}">${frame(l.p || p?.photos?.[0], l.c ? p?.category : 'supplies', { sizes: '116px', widths: [200, 400] })}<div>
       <p class="line-name">${esc(pick({ name_ar: l.n, name_en: p?.name_en }, 'name'))}</p>
       <p class="card-meta">${[l.c && `<bdi>${esc(l.c)}</bdi>`, l.s && sizeText(l.s)].filter(Boolean).join(' · ')}</p>
       <p>${t('quantity')}: <b class="num">${l.q}</b></p>

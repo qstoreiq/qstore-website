@@ -1,13 +1,13 @@
 // Cart state, cart drawer (2 steps) and the WhatsApp order message. All money comes from quote() in pricing.js.
 // Importing this file is enough: it listens for the header cart button and the + buttons.
 import { t, pick, getLang, formatPrice, GOVERNORATES } from './i18n.js';
-import { loadCatalog, westernDigits, esc, local, visitorId, lowPrice, available, cleanSocial } from './data.js';
+import { loadCatalog, cleanPhone, esc, local, visitorId, lowPrice, available, cleanSocial } from './data.js';
 import { quote, list as codeList } from './pricing.js';
-import { sumRows } from './content.js';
+import { sumRows, orderNumber, newToken, orderParts } from './content.js';
 import { source, pixel } from './track.js';
-import { icon, pill, toast, copyText, phoneText, shopPhone, openDrawer, setCartCount, waUrl, frame, tileStyle, sizeText, emptyState, productUrl, orderUrl, stepList } from './ui.js';
+import { icon, pill, toast, copyText, phoneText, shopPhone, openDrawer, setCartCount, waUrl, frame, tileStyle, sizeText, emptyState, productUrl, orderUrl, stepList, stepper, MAX_QTY } from './ui.js';
 
-const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', GOV_KEY = 'qs_gov', MAX_QTY = 99;
+const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', GOV_KEY = 'qs_gov';
 
 /* ---------- State ---------- */
 // line: {code, option, qty, price, name_ar, name_en}. price/name = what the customer last saw.
@@ -81,15 +81,6 @@ const arPrice = n => `${Number(n).toLocaleString('en-US')} د.ع`;
 const oneLine = s => String(s || '').replace(/\s+/g, ' ').trim();
 const LRM = '\u200E'; // invisible mark: without it WhatsApp shows 40×50 as 50×40 after Arabic text
 
-function orderNumber(now = new Date()) {
-  const two = n => String(n).padStart(2, '0');
-  const date = two(now.getFullYear() % 100) + two(now.getMonth() + 1) + two(now.getDate());
-  return `QS-${date}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
-}
-
-/** The address of the order's own page. Nobody can guess it. */
-const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => '23456789abcdefghjkmnpqrstuvwxyz'[n % 31]).join('');
-
 /** link must stay the first link in the text: WhatsApp shows the photo behind the first one. */
 export function orderMessage(number, customer, q, link = '') {
   const items = lines.map(l => {
@@ -118,9 +109,6 @@ export function orderMessage(number, customer, q, link = '') {
       getLang() === 'en' && 'لغة الزبون: إنكليزي'].filter(Boolean).join('\n'),
   ].join('\n\n');
 }
-
-/** "٠٧٧٠ ١٢٣ ٤٥٦٧" or "+964 770…" → "07701234567". */
-export const cleanPhone = s => westernDigits(s).replace(/\D/g, '').replace(/^(00)?9640?/, '0');
 
 /* ---------- Drawer ---------- */
 let drawer = null;
@@ -171,11 +159,6 @@ function showProducts(changes = []) {
   }).join('') + benefit() + suggestion(), sums() + pill(t('continue_delivery'), { attrs: 'data-step2' }));
 }
 
-/** − 1 + control. Buttons carry data-qty="1|-1" and data-i. */
-export const stepper = (qty, i = 0) => `<span class="stepper" role="group" aria-label="${t('quantity')}">
-  <button type="button" data-qty="1" data-i="${i}" aria-label="${t('increase')}"${qty >= MAX_QTY ? ' disabled' : ''}>${icon('plus')}</button><output>${qty}</output>
-  <button type="button" data-qty="-1" data-i="${i}" aria-label="${t('decrease')}"${qty <= 1 ? ' disabled' : ''}>${icon('minus')}</button></span>`;
-
 export const govOptions = selected => GOVERNORATES.map(g => `<option value="${g[0]}"${g[0] === selected ? ' selected' : ''}>${g[getLang() === 'en' ? 1 : 0]}</option>`).join('');
 
 function showDelivery(changes = []) {
@@ -225,14 +208,12 @@ function validate(v) {
 
 /** Puts the order in our Sheet even if the customer never presses send in WhatsApp. Never waits for the answer. */
 function saveOrder({ number, token }, customer, q) {
+  const { lines: parts, ...texts } = orderParts(lines.map(l => { const p = find(l.code); return { ...l, size: p.size, photo: p.photos?.[0] }; }));
   const order = {
     order_no: number, name: customer.name, phone: customer.phone, gov: customer.gov, area: customer.area, notes: oneLine(customer.notes),
     gift: gift.on, gift_note: gift.on ? [oneLine(gift.note), gift.hidePrice ? '' : '(السعر مسموح داخل العلبة)'].filter(Boolean).join(' ') : '',
-    items: lines.map(l => `${l.name_ar}${l.option ? ` (${l.option})` : ''} × ${l.qty} = ${arPrice(l.price * l.qty)}`).join('\n'),
-    codes: lines.map(l => `${l.code}x${l.qty}`).join(', '), pieces: count(),
-    products_total: q.products, discount: q.discount, delivery: q.delivery ?? '', gift_fee: q.gift, total: q.total, lang: getLang(), visitor: visitorId(), ...source(),
-    // for the order's own page: what to pack, with its photo
-    ...(token && { token, social: customer.social || '', lines: lines.map(l => { const p = find(l.code); return { c: l.code, n: l.name_ar, s: l.option || p.size || '', q: l.qty, u: l.price, p: p.photos?.[0] || '' }; }) }),
+    ...texts, products_total: q.products, discount: q.discount, delivery: q.delivery ?? '', gift_fee: q.gift, total: q.total, lang: getLang(), visitor: visitorId(), ...source(),
+    ...(token && { token, social: customer.social || '', lines: parts }), // an older script has no place for these
   };
   try { navigator.sendBeacon('/api/order', JSON.stringify(order)); } catch { /* WhatsApp still opens */ }
 }

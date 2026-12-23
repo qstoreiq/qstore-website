@@ -556,6 +556,21 @@ button.text-link { border: 0; background: none; padding: 0 2px; }
 .order-facts dt { color: var(--muted); font-size: .95rem; }
 .order-facts dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .order-facts a { display: block; width: fit-content; padding-block: 9px; text-decoration: underline 2px var(--pink); text-underline-offset: 6px; }
+.order-facts .has-copy { grid-template-columns: 92px minmax(0, 1fr) 44px; align-items: center; }
+.order-facts .icon { width: 20px; }
+.order-find { margin-block: 12px 0; }
+.order-find + .more-fields { margin-block: 4px 0; border: 0; }
+.search-note:not(:empty) { margin-block: 4px; font-weight: 500; }
+.orders[aria-busy] { opacity: .5; }
+.excel-file:not(:empty) { margin-block-end: 14px; }
+.excel-file p { margin-block-end: 8px; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.more-fields .two { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 12px; } /* a date needs the room */
+.own-item { margin-block: 12px; }
+.chat-find { margin-block: 14px 0; }
+.chat-hits .suggest { grid-template-columns: 56px minmax(0, 1fr); align-items: start; margin-block-start: 10px; }
+.chat-hits .wrap-chips { margin-block-start: 6px; }
+.chat-hits + .back-pill { margin-block: 14px 18px; }
 .order-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .order-tools .pill { padding-inline: 12px; }
 .order-tools .pill:last-child:nth-child(odd) { grid-column: 1 / -1; }

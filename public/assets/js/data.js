@@ -112,6 +112,9 @@ document.addEventListener('error', e => {
 /** Western digits for ٠١٢ (Arabic) and ۰۱۲ (Persian) digits. */
 export const westernDigits = s => String(s ?? '').replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15);
 
+/** "٠٧٧٠ ١٢٣ ٤٥٦٧" or "+964 770…" → "07701234567". */
+export const cleanPhone = s => westernDigits(s).replace(/\D/g, '').replace(/^(00)?9640?/, '0');
+
 /** Same spelling for أ/إ/آ/ا, ة/ه, ى/ي; no tashkeel or tatweel; lower case. */
 export const normalize = s => westernDigits(s).toLowerCase()
   .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
