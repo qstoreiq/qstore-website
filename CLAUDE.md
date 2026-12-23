@@ -109,7 +109,7 @@ Note: the owner later chose a flying Qman (`qman.webp`); use that one everywhere
 
 ## Deploy
 1. The shop is live: `wrangler deploy` from this folder reaches customers at once. Do it only after the owner says "go", and only for the Worker `qstore`. wrangler lives in `~/.qstore-tools/node_modules/.bin/`.
-2. A private look first: `wrangler versions upload`. Give its link to the owner only, never write it in a file. It saves real orders in the real Sheet.
+2. A private look first: `wrangler versions upload`. Give its link to the owner only, never write it in a file. It saves real orders in the real Sheet. After the "go", `wrangler versions deploy <version>@100%` puts exactly that copy online. For the first seconds some requests still get the old version: check again after a minute.
 3. `ORDER_KEY` and `VAPID_PRIVATE` are Secrets in Cloudflare. A deploy keeps them. Never put them in `wrangler.jsonc`. After a new `VAPID_PRIVATE`, the alert has to be switched off and on again on every phone.
 4. After a deploy, push `main` too, so GitHub holds what is live. The pages in the root of `main` run the old GitHub address: they only redirect.
 5. The first photos of `/c/` and `/p/` are also named in `worker/index.js` (`preloadPhoto`). Keep their sizes and order the same as in `ui.js`, `product.js` and `recommended()`.

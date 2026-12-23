@@ -251,4 +251,4 @@ Google also keeps older states of the Sheet (**File > Version history**). Only p
 
 23 December 2026: the shop is live on `qstoreiq.com`. All six phases of the upgrade are built and tested. The old GitHub address sends people to the same page on the new one. What is left is in part 1.
 
-24 December 2026: round 2, the order system, is built and tested: the alert on the phones, a page with photos for every order, orders from chats, ready messages, search, Excel and a copy of the Sheet every night. It goes online after the owner's "go".
+24 December 2026: round 2, the order system, is online: the alert on the phones, a page with photos for every order, orders from chats, ready messages, search, Excel and a copy of the Sheet every night.
