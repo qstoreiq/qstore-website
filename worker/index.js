@@ -124,7 +124,7 @@ async function page(request, url, env, ctx) {
     ? [row.options?.length > 1 && lowest(row) !== Math.max(...row.options.map(o => o.price)) ? `من ${iqd(lowest(row))}` : iqd(lowest(row)), row.in_stock === false ? 'نفد' : '', row.short_ar || row.desc_ar || category?.name_ar].filter(Boolean).join(' · ')
     : row.blurb_ar || 'تصفح المنتجات واطلب بالواتساب.';
   const description = text.replace(/\s+/g, ' ').slice(0, 200);
-  const image = /^https:/.test(photo) ? photo : `${url.origin}${photo ? `/img/${encodeURIComponent(photo)}.jpg` : SHARE_IMAGE}`;
+  const image = photo ? pictureUrl(url, photo) : `${url.origin}${SHARE_IMAGE}`;
   const drop = { element(el) { if (photo) el.remove(); } }; // the fixed 1200×630 belongs to the general picture
 
   let head = `<link rel="canonical" href="${encodeURI(address)}">`;
@@ -163,20 +163,23 @@ function preloadPhoto(photo, large) {
   return `${start} imagesrcset="${widths.map(w => `https://lh3.googleusercontent.com/d/${encodeURIComponent(photo)}=w${w}-rw ${w}w`).join(', ')}" imagesizes="${sizes}">`;
 }
 
+// "s" for small. Phones keep a picture for a month, so another size needs another address. The one without "s" still works.
+const pictureUrl = (url, photo) => (/^https:/.test(photo) ? photo : `${url.origin}/img/s/${encodeURIComponent(photo)}.jpg`);
+
 /** JPEG for link previews only (WhatsApp can't read every format). Only photos that are in the catalog. */
 async function linkPicture(url, env, ctx) {
-  const id = decodeURIComponent(url.pathname.slice(5)).replace(/\.jpg$/, ''), general = () => Response.redirect(new URL(SHARE_IMAGE, url), 302);
+  const id = decodeURIComponent(url.pathname.split('/').pop()).replace(/\.jpg$/, ''), general = () => Response.redirect(new URL(SHARE_IMAGE, url), 302);
   if (!/^[\w-]{10,80}$/.test(id)) return general();
-  const key = new Request(new URL(`/img/${id}.jpg`, url)), saved = await caches.default.match(key);
+  const key = new Request(new URL(`/img/s/${id}.jpg`, url)), saved = await caches.default.match(key);
   if (saved) return saved;
   const data = JSON.parse((await catalogCopy(url, env, ctx)).text);
   const known = data.products.some(p => p.photos?.includes(id)) || data.categories.some(c => c.photo === id);
   if (!known) return general();
   let res;
-  for (const width of [1200, 800, 500]) { // WhatsApp shows no picture above 600 KB
+  for (const width of [800, 600, 400]) { // WhatsApp's guide allows 600 KB, but many shops report that it shows nothing above 300
     await res?.body?.cancel();
     res = await fetch(`https://lh3.googleusercontent.com/d/${id}=w${width}-rj`, { signal: AbortSignal.timeout(10_000) });
-    if (!(Number(res.headers.get('Content-Length')) > 550_000)) break;
+    if (!(Number(res.headers.get('Content-Length')) > 250_000)) break;
   }
   if (!res.ok || !(res.headers.get('Content-Type') || '').startsWith('image/')) return general();
   const picture = new Response(res.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=2592000' } });
@@ -194,19 +197,26 @@ async function orderPage(request, url, env) {
   const [, token, code = ''] = url.pathname.match(/^\/o\/([^-]+)(?:-(.+))?$/) || [];
   if (!TOKEN.test(token)) return env.ASSETS.fetch(request); // the friendly 404 page
   const shell = await env.ASSETS.fetch(new Request(new URL('/order', url)));
-  const answer = new Response(shell.body, { headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'private, no-cache', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' } });
-  let photo;
+  const headers = { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'private, no-cache', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' };
+  let product;
   try {
     const wanted = decodeURIComponent(code).toUpperCase(), copy = await readCopy(url, env);
-    photo = copy && JSON.parse(copy.text).products.find(p => p.code.toUpperCase() === wanted)?.photos?.[0];
+    product = copy && JSON.parse(copy.text).products.find(p => p.code.toUpperCase() === wanted);
   } catch (err) { console.error('Order preview:', err.message); }
-  if (!photo) return answer;
-  const drop = { element(el) { el.remove(); } }; // the fixed 1200×630 belongs to the general picture
-  return new HTMLRewriter()
-    .on('meta[property="og:image"]', attr(/^https:/.test(photo) ? photo : `${url.origin}/img/${encodeURIComponent(photo)}.jpg`))
-    .on('meta[property="og:image:width"]', drop)
-    .on('meta[property="og:image:height"]', drop)
-    .transform(answer);
+  // WhatsApp wants the page's own address in its tags. Whoever reads it here came from that address.
+  const photo = product?.photos?.[0], own = `${isLive(url) ? SITE_URL : url.origin}/o/${token}${product ? `-${encodeURIComponent(product.code)}` : ''}`;
+  const tags = new HTMLRewriter().on('meta[property="og:url"]', attr(own));
+  if (photo) {
+    const drop = { element(el) { el.remove(); } }; // the fixed 1200×630 belongs to the general picture
+    tags.on('meta[property="og:image"]', attr(pictureUrl(url, photo))).on('meta[property="og:image:width"]', drop).on('meta[property="og:image:height"]', drop);
+  }
+  return tags.transform(new Response(shell.body, { headers }));
+}
+
+/** A customer sees where an order is only while the owner's switch is on: it needs a team that keeps every step up to date. */
+async function canFollow(url, env) {
+  const copy = await readCopy(url, env);
+  return !!copy && JSON.parse(copy.text).settings.track_on === true;
 }
 
 /** What the script lets out about one order. Kept for 30 seconds, so an open page doesn't ask Google every time. */
@@ -221,6 +231,7 @@ async function orderData(request, url, env, ctx) {
   try { answer = await askScript(env, { action: 'orderPage', token, key: env.ORDER_KEY }); } catch (err) { console.warn('Order page:', err.message); }
   if (answer?.error === 'not_found') return none();
   if (!answer?.ok) return json({ ok: false, error: 'busy' }, 503);
+  if (answer.order && !(await canFollow(url, env))) ['status', 'steps', 'days'].forEach(k => { delete answer.order[k]; });
   ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(answer), { headers: { 'Cache-Control': 'public, max-age=30' } })));
   return json(answer);
 }
@@ -391,7 +402,7 @@ async function sitemap(url, env, ctx) {
 
 const robots = url => new Response(isLive(url)
   ? `User-agent: *\nDisallow: /admin\nDisallow: /styleguide\nDisallow: /api/\n\nSitemap: ${SITE_URL}/sitemap.xml\n`
-  : 'User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+  : 'User-agent: WhatsApp\nUser-agent: facebookexternalhit\nAllow: /\n\nUser-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain;charset=utf-8' } }); // a private copy is tried out in WhatsApp too
 
 function oldAddress(url) {
   const q = url.searchParams, fresh = q.get('fresh') === '1' ? '?fresh=1' : '';

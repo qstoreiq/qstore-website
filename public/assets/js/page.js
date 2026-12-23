@@ -42,7 +42,9 @@ const PAGES = {
           : L('اسمك، رقم هاتفك، محافظتك، عنوانك وملاحظاتك.', 'Your name, phone number, governorate, address and notes.'),
         L('المنتجات اللي طلبتها، الأسعار، وكلام بطاقة الهدية إذا كتبته.', 'The products you ordered, their prices, and the gift card message if you wrote one.'),
         L('منين جيت للموقع، مثلاً رابط بإنستغرام.', 'Where you came from, such as a link on Instagram.')]))
-        + (pages ? part(L('صفحة طلبك', 'Your order page'), L('كل طلب إله رابط سرّي بيه اسمك الأول وصور المنتجات والمجموع ووين صار الطلب. ما بيه رقمك ولا عنوانك. أي واحد عنده الرابط يگدر يفتحه.', "Every order has a secret link with your first name, the product photos, the total and where the order is. Your phone and address aren't on it. Anyone with the link can open it.")) : '')
+        + (pages ? part(L('صفحة طلبك', 'Your order page'), (s.track_on === true ? L('كل طلب إله رابط سرّي بيه اسمك الأول وصور المنتجات والمجموع ووين صار الطلب.', 'Every order has a secret link with your first name, the product photos, the total and where the order is.')
+          : L('كل طلب إله رابط سرّي بيه اسمك الأول وصور المنتجات والمجموع.', 'Every order has a secret link with your first name, the product photos and the total.'))
+          + L(' ما بيه رقمك ولا عنوانك. أي واحد عنده الرابط يگدر يفتحه.', " Your phone and address aren't on it. Anyone with the link can open it.")) : '')
         + part(L('ليش؟', 'Why'), L('حتى نأكد الطلب وياك ونوصله، ونعرف شنو يطلبون زبايننا أكثر.', 'To confirm and deliver your order, and to learn what our customers order most.')
           + (pages ? L(' وإذا طلبت منا قبل، نشوف طلباتك القديمة بنفس الرقم حتى نأكد الجديد.', ' If you ordered before, we look at your earlier orders with the same number to confirm the new one.') : ''))
         + part(L('منو يشوفها؟', 'Who sees it'), L('فريق المتجر بس. وننطي المندوب اسمك ورقمك وعنوانك حتى يوصلك الطلب. ما نبيع بياناتك لأحد.', 'Only our team. The courier gets your name, number and address so your order can reach you. We never sell your data.'),

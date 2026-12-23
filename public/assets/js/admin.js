@@ -795,7 +795,7 @@ function orderText(o) {
   if (o.status === 'new') return `هلا${o.gift ? '' : ` ${o.name}`}، وياك متجر QStore. وصلنا طلبك رقم ${o.order_no}. نأكده؟`;
   const { settings: s } = db, link = orderPage(o), known = o.delivery !== '', check = s.parcel_check === 'all' || s.parcel_check === (o.gov === 'نينوى' ? 'nineveh' : 'outside');
   const days = daysText(deliveryDays(s, o.gov), o.lang), words = { name: firstName(o.name), no: o.order_no, total: formatPrice(o.total, o.lang), days, link };
-  const say = key => t(`a_m_${key}`, words, o.lang), follow = link && 'follow';
+  const say = key => t(`a_m_${key}`, words, o.lang), follow = link && s.track_on === true && 'follow';
   const parts = {
     confirmed: ['confirmed', known ? 'sum' : 'sum_without', follow],
     packed: ['packed', follow],
@@ -1223,10 +1223,11 @@ const GROUPS = [
   ['a_g_hero', ['announce*', 'hero_line1*', 'hero_line2*', 'hero_sub*', 'hero_photo', 'how_video_url']],
   ['a_g_trust', ['trust_1_title*', 'trust_1_text*', 'trust_2_title*', 'trust_2_text*', 'trust_3_title*', 'trust_3_text*', 'trust_4_title*', 'trust_4_text*']],
   ['a_g_story', ['story*']],
-  ['a_g_shop', ['show_sold_out', 'price_bands', 'social_on']],
+  ['a_g_shop', ['show_sold_out', 'price_bands', 'social_on', 'track_on']],
   ['a_g_marketing', ['meta_pixel_id']],
   ['a_g_alerts', ['alert_wait_minutes', 'alert_quiet', 'alert_email', 'team_names', 'order_page_days']], // private: their own tab in the Sheet
 ]; // * = one field per language
+const NEEDS = { social_on: 2, track_on: 3 }; // hidden while the script in Google is older than this
 const EXAMPLES = {
   whatsapp_number: '9647XXXXXXXXX', return_phone: '07XXXXXXXXX', instagram_url: 'https://www.instagram.com/…', facebook_url: 'https://www.facebook.com/…', tiktok_url: 'https://www.tiktok.com/@…',
   delivery_fees: 'نينوى=3000; *=5000', delivery_days: 'نينوى=1-2; *=2-4', free_delivery_pieces: '2', free_delivery_from: '50000', offer_value: '20', gift_wrap_price: '2000',
@@ -1249,7 +1250,7 @@ function settingsView(el) {
   const label = key => { const m = key.match(/^trust_(\d)_(\w+)$/); return m ? t(`a_s_trust_${m[2]}`, { n: m[1] }) : t(`a_s_${key}`); };
   function one(key, text) {
     const value = draft[key] ?? '', example = EXAMPLES[key];
-    if (typeof draft[key] === 'boolean') return toggle(key, text, value);
+    if (typeof draft[key] === 'boolean' || key === 'track_on') return toggle(key, text, value);
     if (CHOICES[key]) return select(key, text, value, CHOICES[key].map(([v, name]) => [v, t(name)]));
     if (key === 'offer_categories') return chooser(key, text, value, categoryOptions(), t('a_h_offer_categories'));
     if (key === 'hero_photo') return photoSlot(key, text, state);
@@ -1261,7 +1262,7 @@ function settingsView(el) {
   const draw = () => {
     const opened = [...el.querySelectorAll('details[open]')].map(d => d.dataset.group);
     el.innerHTML = `${backTo('more')}<h1 class="title">${t('a_settings')}</h1>
-      ${GROUPS.filter(([title]) => title !== 'a_g_alerts' || db.private_settings).map(([title, keys]) => `<details class="more-fields" data-group="${title}"${opened.includes(title) ? ' open' : ''}><summary>${t(title)}</summary>${keys.filter(k => k !== 'social_on' || db.script >= 2).map(k => (k.endsWith('*')
+      ${GROUPS.filter(([title]) => title !== 'a_g_alerts' || db.private_settings).map(([title, keys]) => `<details class="more-fields" data-group="${title}"${opened.includes(title) ? ' open' : ''}><summary>${t(title)}</summary>${keys.filter(k => !(NEEDS[k] > (db.script || 0))).map(k => (k.endsWith('*')
         ? one(`${k.slice(0, -1)}_ar`, `${label(k.slice(0, -1))} · ${t('a_lang_ar')}`) + one(`${k.slice(0, -1)}_en`, `${label(k.slice(0, -1))} · ${t('a_lang_en')}`) : one(k, label(k)))).join('')}</details>`).join('')}
       ${saveBar(t('a_save'))}`;
   };

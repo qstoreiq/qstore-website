@@ -104,7 +104,7 @@ export function orderMessage(number, customer, q, link = '') {
   });
   return [
     `طلب جديد من موقع QStore\nرقم الطلب: ${number}`,
-    ...(link ? [`صور الطلب وحالته: ${link}`] : []),
+    ...(link ? [`صور الطلب: ${link}`] : []),
     ...items,
     [`مجموع المنتجات: ${arPrice(q.products)}`,
       q.discount && `الخصم: ${arPrice(q.discount)}`,
@@ -261,7 +261,7 @@ function send() {
       ${url ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${t('wa_not_open')}</a><details class="more-fields"><summary>${t('wa_problem')}</summary>${cantOpen()}</details>` : ''}
       <div class="soft"><h3>${t('done_next')}</h3>${stepList([t('done_1'), t('done_2'), t(settings.parcel_check === 'all' ? 'done_3_check' : 'done_3')])}</div>
       <p>${t('done_share')}</p></div>`,
-  `${page ? pill(t('follow_order'), { href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${pill(t('empty_cart'), { kind: 'secondary', attrs: 'data-empty' })}<p class="more"><button type="button" class="link-btn" data-step1>${t('back_cart')}</button></p>`);
+  `${page && settings.track_on === true ? pill(t('follow_order'), { href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${pill(t('empty_cart'), { kind: 'secondary', attrs: 'data-empty' })}<p class="more"><button type="button" class="link-btn" data-step1>${t('back_cart')}</button></p>`);
   toTop();
 }
 

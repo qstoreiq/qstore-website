@@ -1,4 +1,5 @@
-// /o/<secret>-<code>: one customer's order with its photos, its sums and the way it goes. Everything is shown as it was saved.
+// /o/<secret>-<code>: one customer's order with its photos and its sums. Everything is shown as it was saved.
+// The steps come only while the owner's switch track_on is on. Without it our server sends no status and no steps.
 // The address is a secret: never import cart.js or track.js here, they bring the Meta Pixel.
 import { t, suggestLang } from './i18n.js';
 import { loadCatalog, getJson, esc } from './data.js';
@@ -8,7 +9,7 @@ import { mountShell, setCatalog, track, emptyState, pill, whatsappPill } from '.
 const token = location.pathname.match(/^\/o\/([^-]+)/)?.[1], main = document.getElementById('main');
 const TRY_AGAIN = [5, 15, 30], LOOK_AGAIN = 31; // seconds: while the order isn't in the Sheet yet, and while the page stays open (our server keeps an answer for 30)
 let state = 'loading', order = null, catalog = null, tries = 0, looks = 0, askedAt = 0, timer;
-const isOpen = () => ['new', 'confirmed', 'packed', 'shipped'].includes(order.status), changeable = () => isOpen() && order.status !== 'shipped';
+const isOpen = () => ['new', 'confirmed', 'packed', 'shipped'].includes(order.status), changeable = () => isOpen() && order.status !== 'shipped'; // without a status: neither
 
 /** The line under the step where the order is now. */
 function stepText(step) {
@@ -23,21 +24,21 @@ function steps() {
 
 // What the customer sends us is always Arabic.
 const message = () => (changeable() ? `هلا، أريد أغيّر أو ألغي الطلب ${order.order_no}.` : `هلا، عندي سؤال عن الطلب ${order.order_no}.`);
-const WHERE = 'هلا، أريد أعرف وين صار طلبي.';
+const QUESTION = 'هلا، عندي سؤال عن طلبي.';
 
 function draw() {
-  document.title = `${t('follow_order')} | QStore`;
+  document.title = `${t('your_order')} | QStore`;
   if (state === 'order') {
     const no = `<bdi class="num">${esc(order.order_no)}</bdi>`;
     main.innerHTML = `<div class="wrap receipt"><div><h1 class="title">${order.name ? t('op_title', { name: esc(order.name), no }) : t('op_title_gift', { no })}</h1>
         <p class="note">${dateWords(order.created_at.slice(0, 10))}</p></div>
-      <div class="box">${steps()}</div>
+      ${order.steps ? `<div class="box">${steps()}</div>` : ''}
       <div><h2>${t('step_products')}</h2>${savedLines(order, catalog?.all, catalog?.categories)}</div>
       <div class="box">${savedSums(order)}</div>
       ${whatsappPill('secondary', t(changeable() ? 'op_change' : 'op_ask'), message())}</div>`;
   } else if (state === 'loading') main.innerHTML = `<div class="wrap receipt"><div role="status">${emptyState(t('op_loading'))}</div></div>`;
   else {
-    main.innerHTML = `<div class="wrap receipt"><div role="status">${emptyState(t(`op_${state}`), (state === 'busy' ? pill(t('retry'), { attrs: 'data-retry' }) : '') + (state === 'saving' ? '' : whatsappPill('secondary', undefined, WHERE)))}</div></div>`;
+    main.innerHTML = `<div class="wrap receipt"><div role="status">${emptyState(t(`op_${state}`), (state === 'busy' ? pill(t('retry'), { attrs: 'data-retry' }) : '') + (state === 'saving' ? '' : whatsappPill('secondary', undefined, QUESTION)))}</div></div>`;
   }
 }
 

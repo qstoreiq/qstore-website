@@ -9,7 +9,7 @@ const TIMEZONE = 'Asia/Baghdad';
 const CACHE_SECONDS = 600;
 const CHUNK = 30000; // characters; Arabic is 2-3 bytes each, so a chunk stays under 90 KB
 const TOKEN_DAYS = 30;
-const SCRIPT_VERSION = 2; // the launch script had no number. The site reads it and hides what an older script can't do
+const SCRIPT_VERSION = 3; // the launch script had no number. The site reads it and hides what an older script can't do
 const SITE_URL = 'https://qstoreiq.com';
 
 const HEADERS = {
@@ -192,6 +192,7 @@ const SEED_SETTINGS = [
   ["meta_pixel_id", "", ""],
   ["licence_no", "", ""],
   ["social_on", "TRUE", "TRUE = تظهر خانة حساب الانستغرام أو الفيسبوك بالسلة"],
+  ["track_on", "FALSE", "TRUE = الزبون يشوف وين صار طلبه برابط الطلب"],
 ];
 
 // Only for the team, in their own tab: everything in Settings is public.
@@ -392,11 +393,11 @@ function bumpVersion_() {
   props.setProperty('VERSION', String(Math.max(Date.now(), Number(props.getProperty('VERSION') || 0) + 1)));
 }
 
-// The cache key contains the version, so every write makes the old cache unreachable.
+// The cache key contains the version, so every write makes the old cache unreachable. A newly pasted script doesn't read what an older one kept.
 // all=1 is the new site: it also gets sold-out products (marked in_stock: false) and customers' photos.
 function catalogJson_(fresh, all) {
   const version = PropertiesService.getScriptProperties().getProperty('VERSION') || '0';
-  const cache = CacheService.getScriptCache(), key = 'catalog:' + (all ? 'all:' : '') + version + ':';
+  const cache = CacheService.getScriptCache(), key = 'catalog:' + SCRIPT_VERSION + ':' + (all ? 'all:' : '') + version + ':';
   if (!fresh) {
     const count = Number(cache.get(key + 'n'));
     if (count) {

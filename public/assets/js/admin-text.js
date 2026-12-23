@@ -306,6 +306,7 @@ addTexts({
   a_s_gift_wrap_price: ['سعر التغليف', 'Price of wrapping'],
   a_h_gift_wrap: ['فارغ = ما نعرض تغليف', 'Empty = no wrapping offered'],
   a_s_social_on: ['اسأل الزبون بالسلة عن حسابه بالانستغرام أو الفيسبوك', 'Ask customers in the cart for their Instagram or Facebook'],
+  a_s_track_on: ['الزبون يشوف برابط الطلب وين صار طلبه. شغّلها بس إذا الفريق يحدّث خطوات كل طلب', 'Customers see on the order link where their order is. Switch it on only if the team keeps every step up to date'],
   a_s_price_bands: ['حدود الأسعار بالفلاتر والأسئلة', 'Price limits in filters and the quiz'],
   a_s_story: ['القصة', 'The story'],
   a_s_meta_pixel_id: ['رقم Meta Pixel', 'Meta Pixel number'],

@@ -136,6 +136,7 @@ const S = {
   f_social: ['حسابك بالانستغرام أو الفيسبوك', 'Your Instagram or Facebook'],
   social_hint: ['حتى نعرفك من تراسلنا.', "So we know it's you when you message us."],
   follow_order: ['تابع طلبك', 'Follow your order'],
+  your_order: ['طلبك', 'Your order'],
 
   // the customer's order page
   op_title: ['هلا {name}، هذا طلبك {no}', 'Hi {name}, this is your order {no}'],
@@ -143,8 +144,8 @@ const S = {
   op_change: ['تريد تغيّر شي أو تلغي؟ راسلنا', 'Want to change or cancel? Message us'],
   op_ask: ['اسألنا عن هذا الطلب', 'Ask us about this order'],
   op_saving: ['طلبك ديوصلنا. ثواني ويطلع هنا.', "We're receiving your order. It shows here in a few seconds."],
-  op_none: ['ما لگينا هذا الطلب. راسلنا ونگلّك وين صار.', "We can't find this order. Message us and we'll tell you where it is."],
-  op_ended: ['هذا الرابط انتهى. راسلنا ونگلّك وين صار طلبك.', "This link has ended. Message us and we'll tell you about your order."],
+  op_none: ['ما لگينا هذا الطلب. راسلنا ونساعدك.', "We can't find this order. Message us and we'll help you."],
+  op_ended: ['هذا الرابط انتهى. إذا عندك سؤال عن طلبك، راسلنا.', 'This link has ended. If you have a question about your order, message us.'],
   op_loading: ['لحظة، دنفتح طلبك', 'Opening your order'],
   op_busy: ['ما گدرنا نفتح طلبك هسه. جرّب بعد شوية أو راسلنا.', "We couldn't open your order right now. Try again in a moment, or message us."],
   op_each: ['{price} للقطعة', '{price} each'],
