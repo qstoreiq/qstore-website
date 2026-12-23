@@ -35,19 +35,25 @@ const PAGES = {
   faq: { title: () => t('faq_title'), body: ({ settings: s }) => questions(faq(s)) },
   privacy: {
     title: () => t('privacy_link'),
-    body: ({ settings: s }) => {
-      const phone = shopPhone(s);
+    body: ({ settings: s, script }) => {
+      const phone = shopPhone(s), pages = script >= 2; // an older script has no order pages, accounts or copies that go away
       return part(L('شنو نحفظ من طلبك؟', 'What we save from your order'), bullets([
-        L('اسمك، رقم هاتفك، محافظتك، عنوانك وملاحظاتك.', 'Your name, phone number, governorate, address and notes.'),
+        pages ? L('اسمك، رقم هاتفك، محافظتك، عنوانك وملاحظاتك، وحسابك بالانستغرام أو الفيسبوك إذا كتبته.', 'Your name, phone, governorate, address and notes, and your Instagram or Facebook if you write it.')
+          : L('اسمك، رقم هاتفك، محافظتك، عنوانك وملاحظاتك.', 'Your name, phone number, governorate, address and notes.'),
         L('المنتجات اللي طلبتها، الأسعار، وكلام بطاقة الهدية إذا كتبته.', 'The products you ordered, their prices, and the gift card message if you wrote one.'),
         L('منين جيت للموقع، مثلاً رابط بإنستغرام.', 'Where you came from, such as a link on Instagram.')]))
-        + part(L('ليش؟', 'Why'), L('حتى نأكد الطلب وياك ونوصله، ونعرف شنو يطلبون زبايننا أكثر.', 'To confirm and deliver your order, and to learn what our customers order most.'))
+        + (pages ? part(L('صفحة طلبك', 'Your order page'), L('كل طلب إله رابط سرّي بيه اسمك الأول وصور المنتجات والمجموع ووين صار الطلب. ما بيه رقمك ولا عنوانك. أي واحد عنده الرابط يگدر يفتحه.', "Every order has a secret link with your first name, the product photos, the total and where the order is. Your phone and address aren't on it. Anyone with the link can open it.")) : '')
+        + part(L('ليش؟', 'Why'), L('حتى نأكد الطلب وياك ونوصله، ونعرف شنو يطلبون زبايننا أكثر.', 'To confirm and deliver your order, and to learn what our customers order most.')
+          + (pages ? L(' وإذا طلبت منا قبل، نشوف طلباتك القديمة بنفس الرقم حتى نأكد الجديد.', ' If you ordered before, we look at your earlier orders with the same number to confirm the new one.') : ''))
         + part(L('منو يشوفها؟', 'Who sees it'), L('فريق المتجر بس. وننطي المندوب اسمك ورقمك وعنوانك حتى يوصلك الطلب. ما نبيع بياناتك لأحد.', 'Only our team. The courier gets your name, number and address so your order can reach you. We never sell your data.'),
           L('نحفظ الطلبات بملف خاص بالمتجر على Google، والموقع يشتغل على Cloudflare. والطلب نفسه يوصلنا برسالة واتساب.', 'Orders are kept in a private shop file on Google, and the site runs on Cloudflare. The order itself reaches us as a WhatsApp message.'))
-        + part(L('شنو يبقى على تلفونك؟', 'What stays on your phone'), L('سلتك، المفضلة، واسمك وعنوانك، حتى ما تكتبها كل مرة. وياها رقم عشوائي يحمي الموقع من الطلبات الوهمية. كلها تنمسح إذا مسحت بيانات المتصفح.', "Your cart, your favorites, and your name and address, so you don't type them every time. Also a random number that protects the site from fake orders. Clearing your browser data removes all of it."))
+        + part(L('شنو يبقى على تلفونك؟', 'What stays on your phone'), (pages ? L('سلتك، المفضلة، واسمك ورقمك وعنوانك وحسابك، حتى ما تكتبها كل مرة.', "Your cart, your favorites, and your name, number, address and account, so you don't type them every time.")
+          : L('سلتك، المفضلة، واسمك وعنوانك، حتى ما تكتبها كل مرة.', "Your cart, your favorites, and your name and address, so you don't type them every time."))
+          + L(' وياها رقم عشوائي يحمي الموقع من الطلبات الوهمية. كلها تنمسح إذا مسحت بيانات المتصفح.', " Also a random number that protects the site from fake orders. Clearing your browser data removes all of it."))
         + part(L('البحث', 'Search'), L('إذا دوّرت شي وما لگيته عدنا، نحفظ الكلمة بس، بدون ما نعرف منو كتبها.', "If you search for something we don't have, we save only the word, without knowing who typed it."))
         + (s.meta_pixel_id ? part(L('الإعلانات', 'Ads'), L('نستخدم Meta Pixel حتى نعرف إعلاناتنا بإنستغرام وفيسبوك تفيد لو لا. يوصله كود المنتج والسعر، وما ننطيه اسمك ولا رقمك ولا عنوانك.', 'We use the Meta Pixel to learn whether our Instagram and Facebook ads work. It gets product codes and prices, never your name, number or address.')) : '')
-        + part(L('تريد نمسح بياناتك؟', 'Want us to delete your data?'), L(`راسلنا بالواتساب${phone ? ` أو اتصل على ${phone}` : ''} من نفس الرقم اللي طلبت بيه، ونمسحها.`, `Message us on WhatsApp${phone ? ` or call ${phone}` : ''} from the number you ordered with, and we'll delete it.`));
+        + part(L('تريد نمسح بياناتك؟', 'Want us to delete your data?'), L(`راسلنا بالواتساب${phone ? ` أو اتصل على ${phone}` : ''} من نفس الرقم اللي طلبت بيه، ونمسحها.`, `Message us on WhatsApp${phone ? ` or call ${phone}` : ''} from the number you ordered with, and we'll delete it.`)
+          + (pages ? L(' النسخ الاحتياطية تنمسح وحدها خلال شهر ونص تقريباً.', ' Backup copies are deleted by themselves within about a month and a half.') : ''));
     },
   },
 };

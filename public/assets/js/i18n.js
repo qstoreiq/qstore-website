@@ -133,6 +133,36 @@ const S = {
   empty_cart: ['فرّغ السلة', 'Empty the cart'],
   back_cart: ['ارجع للسلة', 'Back to cart'],
   order_no: ['رقم الطلب', 'Order number'],
+  f_social: ['حسابك بالانستغرام أو الفيسبوك', 'Your Instagram or Facebook'],
+  social_hint: ['حتى نعرفك من تراسلنا.', "So we know it's you when you message us."],
+  follow_order: ['تابع طلبك', 'Follow your order'],
+
+  // the customer's order page
+  op_title: ['هلا {name}، هذا طلبك {no}', 'Hi {name}, this is your order {no}'],
+  op_title_gift: ['هذا طلبك {no}', 'This is your order {no}'],
+  op_change: ['تريد تغيّر شي أو تلغي؟ راسلنا', 'Want to change or cancel? Message us'],
+  op_ask: ['اسألنا عن هذا الطلب', 'Ask us about this order'],
+  op_saving: ['طلبك ديوصلنا. ثواني ويطلع هنا.', "We're receiving your order. It shows here in a few seconds."],
+  op_none: ['ما لگينا هذا الطلب. راسلنا ونگلّك وين صار.', "We can't find this order. Message us and we'll tell you where it is."],
+  op_ended: ['هذا الرابط انتهى. راسلنا ونگلّك وين صار طلبك.', "This link has ended. Message us and we'll tell you about your order."],
+  op_loading: ['لحظة، دنفتح طلبك', 'Opening your order'],
+  op_busy: ['ما گدرنا نفتح طلبك هسه. جرّب بعد شوية أو راسلنا.', "We couldn't open your order right now. Try again in a moment, or message us."],
+  op_each: ['{price} للقطعة', '{price} each'],
+  st_new: ['وصلنا طلبك', 'We got your order'],
+  st_new_text: ['نأكده وياك بالواتساب.', "We'll confirm it with you on WhatsApp."],
+  st_confirmed: ['تأكد', 'Confirmed'],
+  st_confirmed_text: ['هسه نجهّزه.', "We're getting it ready."],
+  st_packed: ['تجهّز', 'Packed'],
+  st_packed_text: ['ننطيه للمندوب قريباً.', 'It goes to the courier soon.'],
+  st_shipped: ['ويا المندوب', 'With the courier'],
+  st_shipped_days: ['يوصلك خلال {days}.', 'It arrives in {days}.'],
+  st_shipped_check: ['افتحه وتأكد منه قبل ما تدفع.', 'Open it and check it before you pay.'],
+  st_delivered: ['وصلك', 'Delivered'],
+  st_delivered_text: ['من تخلّصها، دزّلنا صورتها.', 'When you finish it, send us a photo.'],
+  st_returned: ['رجع إلنا', 'Returned to us'],
+  st_returned_text: ['إذا بيه خلل، راسلنا ونبدّله أو نحلها وياك.', "If something was wrong, message us and we'll replace it or sort it out with you."],
+  st_cancelled: ['انلغى', 'Cancelled'],
+  st_cancelled_text: ['إذا تريد تطلب مرة ثانية، إحنا موجودين.', "If you want to order again, we're here."],
 
   // 404
   nf_title: ['هاي الصفحة ضاعت', 'This page got lost'],
@@ -310,10 +340,11 @@ export const getLang = () => lang;
 /** More texts for one page only (admin-text.js). */
 export const addTexts = more => Object.assign(S, more);
 
-export function t(key, vars = {}) {
+/** inLang: for a message in the customer's language, whatever the page shows. */
+export function t(key, vars = {}, inLang = lang) {
   const row = S[key];
   if (!row) { console.error('Missing string:', key); return key; }
-  return row[lang === 'en' ? 1 : 0].replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
+  return row[inLang === 'en' ? 1 : 0].replace(/\{(\w+)\}/g, (m, k) => vars[k] ?? m);
 }
 
 /** Localized field of a Sheet row: pick(product, 'name') → name_en or name_ar. */
@@ -321,9 +352,9 @@ export const pick = (row, field) =>
   (lang === 'en' && row?.[`${field}_en`]) || row?.[`${field}_ar`] || '';
 
 /** 55000 → "55,000 د.ع" / "IQD 55,000". Western digits always. */
-export function formatPrice(n) {
+export function formatPrice(n, inLang = lang) {
   const num = Number(n || 0).toLocaleString('en-US');
-  return lang === 'en' ? `IQD ${num}` : `${num} د.ع`;
+  return inLang === 'en' ? `IQD ${num}` : `${num} د.ع`;
 }
 
 export function applyStatic(root = document) {
@@ -336,10 +367,15 @@ function applyDir() {
   document.documentElement.dir = lang === 'en' ? 'ltr' : 'rtl';
 }
 
+/** An English order opens in English on a phone that never chose a language. Not kept, so the rest of the shop stays as it is. */
+export function suggestLang(next) {
+  try { if (localStorage.getItem(KEY)) return; } catch { /* private mode */ }
+  if (next !== lang) setLang(next, false);
+}
 /** Pages listen for "qs:lang" on document and re-render. */
-export function setLang(next) {
+export function setLang(next, keep = true) {
   lang = next === 'en' ? 'en' : 'ar';
-  try { localStorage.setItem(KEY, lang); } catch { /* private mode */ }
+  try { if (keep) localStorage.setItem(KEY, lang); } catch { /* private mode */ }
   applyDir();
   applyStatic();
   document.dispatchEvent(new CustomEvent('qs:lang'));

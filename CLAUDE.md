@@ -20,23 +20,24 @@ This is a separate project from "QStore Stock" (the inventory app described in a
 12. Ask before: installing anything, deleting files, `git push`, changing the live site, creating a repo. Only the owner buys the domain.
 13. Find Sheet columns by header name, never by index.
 14. WhatsApp orders are always in Arabic, no emojis or arrows. `send()` in `cart.js` stays synchronous (iPhone blocks WhatsApp otherwise).
-15. All money comes from `quote()` in `pricing.js`: product page, cart, saved order and WhatsApp text.
+15. All money comes from `quote()` in `pricing.js`: product page, cart, saved order and WhatsApp text. The order page, the admin and the ready messages only show what was saved.
 16. The same Cloudflare account holds other projects. Never read, change, deploy to or name them. Never give anyone a `workers.dev` address.
 17. The Sheet holds customers' names and phones: never share it by link. The public catalog never contains anything from `Orders`, `Searches` or `PrivateSettings`. Alerts and emails never hold a name, phone, address, note or account.
 
 ## File map
 - `public/index.html`: home. The hero, its artwork and the four trust points are in the HTML in both languages (`.ar` / `.en` spans); `home.js` fills the rest
 - `public/category.html` (`/c/<slug>`), `all.html` (`/all`), `product.html` (`/p/<CODE>`), `gifts.html`, `about.html`, `delivery.html`, `faq.html`, `privacy.html`, `404.html`: thin shells
-- `public/admin.html` + `admin.js` + `admin-text.js` (its own texts, never loaded by customers): owner's page. `api()` re-asks for the password when the session ends, then repeats the request. Views are hidden, not destroyed, so typed text survives
+- `public/admin.html` + `admin.js` + `admin-text.js` (its own texts, never loaded by customers): owner's page. `api()` re-asks for the password when the session ends, then repeats the request. Views are hidden, not destroyed, so typed text survives. An order opens from the list (`openOrder()`): one question at a time at the bottom, a change shows at once and is saved behind it
+- `public/order.html` + `order.js` (`/o/<secret>-<CODE>`): the customer's own order with its photos, steps and saved sums. The address is a secret: never import `cart.js` or `track.js` there (they bring the Meta Pixel), and nothing about the order goes into its HTML except the first product's photo, for WhatsApp's preview
 - `public/admin.webmanifest` + `admin-sw.js`: the admin as an app on the team's phones. The service worker only shows alerts and opens the order, it never stores pages
 - `public/styleguide.html`: every component, AR + EN (noindex)
 - `public/assets/css/styles.css`: tokens, then components (numbered sections)
 - `public/assets/js/`
   - `config.js`: Apps Script URL, site address, fallback contact
   - `i18n.js`: all UI strings, `t()`, `pick()`, `formatPrice()`, language switch (event `qs:lang`)
-  - `data.js`: catalog loading, image addresses (only place), `withCategory()` (a product inherits from its category), search + Arabic normalization, favorites, price bands, line drawings
+  - `data.js`: catalog loading, image addresses (only place), `withCategory()` (a product inherits from its category), search + Arabic normalization, favorites, price bands, line drawings, `cleanSocial()` (the same as `social_()` in Code.gs)
   - `pricing.js`: `quote()` and the formats of delivery prices, days and offers
-  - `content.js`: sentences built from Settings (delivery, days, opening the parcel, FAQ)
+  - `content.js`: sentences built from Settings (delivery, days, opening the parcel, FAQ), and what the cart, the order page and the admin share: `sumRows()`, `savedSums()`, `savedLines()`, the steps of an order
   - `ui.js`: header, footer, menu, cards, drawer, toast, `startPage()`, favorites, search overlay
   - `cart.js`: cart, 2-step drawer, order message, saving the order
   - `track.js`: where a visitor came from (7 days) and the Meta Pixel
@@ -44,7 +45,7 @@ This is a separate project from "QStore Stock" (the inventory app described in a
   - `home.js`, `category.js`, `product.js`, `quiz.js`, `gifts.js`, `page.js`, `notfound.js`: one per page
 - `public/_headers`: how long phones keep fonts and pictures
 - `index.html`, `category.html`, `product.html`, `admin.html`, `404.html` in the root: only send the old GitHub address to the new one. The shop is in `public/`
-- `worker/index.js`: catalog copy, link previews (`/p/`, `/c/`), photos (`/img/`), orders, orders Google didn't save in time (KV `late:`), missed searches, sitemap, redirects of old addresses
+- `worker/index.js`: catalog copy, link previews (`/p/`, `/c/`, `/o/`), photos (`/img/`), orders, one order for its own page (`/api/o/`: kept 30 seconds, 30 a minute per address), orders Google didn't save in time (KV `late:`), missed searches, sitemap, redirects of old addresses
 - `worker/push.js`: the alerts: their texts, encryption, and the list of phones (KV `push`)
 - `wrangler.jsonc`: Worker settings
 - `apps-script/Code.gs`: the whole backend. `SCRIPT_VERSION` goes into the catalog as `script`: the site hides what an older script can't do. `tick` runs every 30 minutes

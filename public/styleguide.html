@@ -20,7 +20,8 @@
 <script type="module">
 // Every component, drawn with the real functions. Switch the language in the header to check both directions.
 import '/assets/js/cart.js';
-import { stepper, sumRows } from '/assets/js/cart.js';
+import { stepper } from '/assets/js/cart.js';
+import { sumRows } from '/assets/js/content.js';
 import { t, formatPrice } from '/assets/js/i18n.js';
 import { items } from '/assets/js/data.js';
 import * as ui from '/assets/js/ui.js';
@@ -42,7 +43,8 @@ ui.startPage((main, { products, categories }) => {
     + section('Forms', `<div class="field"><label for="sg1">${t('f_name')}</label><input id="sg1"></div><div class="field"><label for="sg2">${t('f_phone')}</label><input id="sg2" aria-invalid="true"><p class="field-error">${t('err_phone')}</p></div><label class="tick"><input type="checkbox" checked>${t('is_gift')}</label>`)
     + section('Messages', `<div class="notice">${t('err_whatsapp_no_phone')}</div><p class="hint">${ui.icon('plus')}${t('free_left_pieces')}</p><p class="safety"><b>${t('safety')}:</b> قطع صغيرة، خطر اختناق.</p><p class="after">${ui.pill('Toast', { attrs: 'data-toast' })}</p>${ui.emptyState(t('cart_empty'), ui.pill(t('shop_categories')), true)}`)
     + section('Sums', `<dl class="sum box">${sumRows({ products: 36000, discount: 3000, delivery: 5000, gift: 2000, total: 40000 }, 'بغداد')}</dl>`)
-    + section('Steps', ui.stepList(items(c?.steps_ar)));
+    + section('Steps', ui.stepList(items(c?.steps_ar)))
+    + section('The way of an order', `<div class="box">${ui.track([['new', 'done'], ['confirmed', 'done'], ['packed', 'now'], ['shipped', 'next']].map(([step, state]) => ({ title: t(`st_${step}`), state, at: state === 'next' ? '' : '2026-12-24 14:05', text: state === 'now' ? t(`st_${step}_text`) : '' })))}</div>`);
   main.querySelector('[data-toast]').onclick = () => ui.toast(t('added'));
 });
 </script>

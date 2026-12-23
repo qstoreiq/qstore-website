@@ -2,17 +2,17 @@
 import { APPS_SCRIPT_URL, SITE_URL } from './config.js';
 import { t, pick, getLang, setLang, formatPrice, GOVERNORATES } from './i18n.js';
 import './admin-text.js';
-import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc } from './data.js';
-import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, sizeText, stepList, LOGO } from './ui.js';
-import { byPlace, list } from './pricing.js';
-import { govName } from './content.js';
+import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc, socialUrl } from './data.js';
+import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, stepList, track, when, orderUrl, LOGO } from './ui.js';
+import { byPlace, list, deliveryDays } from './pricing.js';
+import { govName, daysText, dateWords, savedLines, savedSums, STEPS, rank, orderPath } from './content.js';
 import { support, phoneId, deviceName, switchOn, switchOff, keepOn } from './admin-alert.js';
 
 const main = document.getElementById('main');
 const COLORS = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'];
 const SUBJECTS = ['ورد', 'مناظر', 'حيوانات', 'أشخاص', 'كرتون', 'فن عالمي', 'ديكور'];
 const PHOTO_TAGS = ['final', 'box', 'size', 'close'];
-const STATUS = ['new', 'confirmed', 'shipped', 'delivered', 'returned', 'cancelled'];
+const STATUS = ['new', 'confirmed', 'packed', 'shipped', 'delivered', 'returned', 'cancelled'];
 const TOKEN_KEY = 'qs_admin_token', LAST_CATEGORY = 'qs_admin_category', WHO_KEY = 'qs_admin_who';
 const store = {
   get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -21,7 +21,7 @@ const store = {
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const digits = v => westernDigits(v).replace(/\D/g, '');
 
-let db = null; // {script, products, categories, settings, private_settings, reviews, orders, numbers}
+let db = null; // {script, products, categories, settings, private_settings, reviews, orders, older, numbers}
 const categoryBySlug = slug => db.categories.find(c => c.slug === slug);
 
 /* ==================== Talking to Apps Script ==================== */
@@ -46,7 +46,7 @@ const ERRORS_EN = {
   bad_price: 'The price must be a whole number', bad_name: 'Enter the Arabic name', bad_category: 'Choose a category', bad_photo: 'This photo type is not supported',
   bad_whatsapp: 'The WhatsApp number must look like 9647XXXXXXXXX', bad_prefix: 'The code prefix must be 3 English letters no other category uses',
   bad_setting: 'Wrong format. Follow the example', bad_offer: 'Wrong format. Follow the example', bad_slug: 'Small English letters, numbers and dashes, not used by another category',
-  server: 'Something went wrong on the server. Try again',
+  server: 'Something went wrong on the server. Try again', bad_order: 'Check the name and the phone number: 11 digits, starting with 07', not_found: "We can't find this in the Sheet. Refresh and try again",
   slow_down: 'Too many tries. Try again in a minute', bad_phone: "This phone couldn't register for alerts. Close the page, open it again and try once more", full: 'The list holds 10 phones. Remove one and try again',
   no_alert: "The alert didn't arrive. Switch it off and on again", off: "Alerts aren't ready on the site yet",
 };
@@ -66,7 +66,7 @@ async function api(action, payload = {}, address = APPS_SCRIPT_URL) {
     return run();
   }
 }
-const QUIET = ['adminList', 'uploadPhoto', 'setOrderStatus']; // these don't change what customers see
+const QUIET = ['adminList', 'uploadPhoto', 'getOrder', 'setOrderStatus', 'editOrder']; // these don't change what customers see
 let siteTimer;
 /** Tells our server to fetch the change now. Several quick saves become one request. */
 function refreshSite() {
@@ -747,12 +747,16 @@ function bulkView(el) {
 
 /* ---------- Orders ---------- */
 
-let loadedAt = Date.now();
+let loadedAt = 0;
+/** counts = every order by step. The list holds only the newest 300, so the older ones stay a number per step. */
+function keepOrders({ orders, numbers, counts }) {
+  const older = Object.fromEntries(Object.entries(counts || {}).map(([x, n]) => [x, n - orders.filter(o => o.status === x).length]));
+  Object.assign(db, { orders, numbers, older });
+  loadedAt = Date.now();
+}
 /** Brings new orders and numbers. Nothing typed in other tabs is touched. */
 async function reloadOrders() {
-  const { orders, numbers } = await api('adminList', { only: 'orders' });
-  Object.assign(db, { orders, numbers });
-  loadedAt = Date.now();
+  keepOrders(await api('adminList', { only: 'orders' }));
   views.orders.draw();
   views.numbers.draw();
 }
@@ -761,28 +765,163 @@ async function reloadNow(button) {
   try { await reloadOrders(); } catch (err) { toast(err.message, 'close'); button.disabled = false; }
 }
 
-/** Opens WhatsApp to the customer: this rescues orders whose message was never sent. Always Arabic. */
-const waCustomer = o => `https://wa.me/964${o.phone.replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(`هلا ${o.name}، وياك متجر QStore. وصلنا طلبك رقم ${o.order_no}. نأكده؟`)}`;
-const when = iso => `<bdi dir="ltr">${iso.slice(8, 10)}/${iso.slice(5, 7)} · ${iso.slice(11, 16)}</bdi>`;
+const stepName = x => (STATUS.includes(x) ? t(`a_st_${x}`) : esc(x));
+const stepsOf = all => all.filter(x => x !== 'packed' || db.script >= 2); // the script of the launch doesn't know this step
+// Two customers can share a number, so an order is named by its secret. The orders of an older script have none.
+const orderId = o => (o.token ? { order_token: o.token } : { order_no: o.order_no, phone: o.phone });
+const sameOrder = (a, b) => (a.token ? a.token === b.token : a.order_no === b.order_no && a.phone === b.phone);
+
+/** When the order came to the step where it is. Before the steps were written down, only the last change is known. */
+function since(o) {
+  const last = o.history?.at(-1);
+  return last?.step === o.status ? last.at : o.status === 'new' ? o.created_at : o.updated_at || o.created_at;
+}
+const isStuck = o => rank(o.status) < rank('delivered') && Date.now() - new Date(since(o).length > 16 ? since(o) : `${since(o).replace(' ', 'T')}:00+03:00`) > 3 * 864e5;
+/** The order went on, and nobody told the customer or answered "not now". Orders from before the steps were written down stay quiet. */
+const isUntold = o => o.status !== 'new' && o.history?.length > 0 && o.told !== o.status && rank(o.status) >= rank(o.told || 'new');
+const orderMarks = o => [isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) }), isUntold(o) && t('a_not_told')].filter(Boolean);
+
+/* The messages to a customer. The name and number on a gift order belong to the person who gets it, so they are never greeted by name. */
+
+/** The first word, or the first two after عبد، أبو، أم، ابن، بنت. The same as firstName_() in Code.gs. */
+function firstName(name) {
+  const words = String(name || '').trim().split(/\s+/);
+  return words.slice(0, /^(عبد|[أا]بو|[أا]م|[إا]بن|بنت)$/.test(words[0]) ? 2 : 1).join(' ');
+}
+const orderPage = o => (o.token ? orderUrl(o.token, o.lines?.[0]?.c || o.codes.split(/x\d+/)[0]) : '');
+
+/** The ready text for the step where the order is, in the customer's language. The first one rescues an order whose WhatsApp message was never sent; it is always Arabic. */
+function orderText(o) {
+  if (o.status === 'new') return `هلا${o.gift ? '' : ` ${o.name}`}، وياك متجر QStore. وصلنا طلبك رقم ${o.order_no}. نأكده؟`;
+  const { settings: s } = db, link = orderPage(o), known = o.delivery !== '', check = s.parcel_check === 'all' || s.parcel_check === (o.gov === 'نينوى' ? 'nineveh' : 'outside');
+  const days = daysText(deliveryDays(s, o.gov), o.lang), words = { name: firstName(o.name), no: o.order_no, total: formatPrice(o.total, o.lang), days, link };
+  const say = key => t(`a_m_${key}`, words, o.lang), follow = link && 'follow';
+  const parts = {
+    confirmed: ['confirmed', known ? 'sum' : 'sum_without', follow],
+    packed: ['packed', follow],
+    shipped: [days ? 'shipped_days' : 'shipped', known && (check ? 'check' : 'pay'), follow],
+  }[o.status] || [o.status];
+  return [o.gift ? 'hi_gift' : 'hi', ...parts].filter(Boolean).map(say).join(' ');
+}
+const orderChat = o => `https://wa.me/964${o.phone.replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(orderText(o))}`;
+
+let nameAsked = false; // "no name" counts until this page is opened again
+
+/** One order with everything that was saved. A change shows at once and is saved behind it. onChange() draws the list again. */
+function openOrder(o, onChange) {
+  const d = openDrawer({ title: o.order_no, cls: 'order-drawer' }), body = d.querySelector('.drawer-body'), foot = d.querySelector('.drawer-foot');
+  let saved = { ...o }, queue = Promise.resolve(), waiting = 0, sentAny = false, naming = '';
+
+  const row = (label, value) => (value ? `<div><dt>${label}</dt><dd>${value}</dd></div>` : '');
+  function details() {
+    const account = socialUrl(o.social || ''), shown = `<bdi>${esc(String(o.social || '').replace(/^https:\/\/(www\.)?/, ''))}</bdi>`;
+    return `<dl class="order-facts">${row(t('f_name'), esc(o.name))}
+      ${row(t('f_phone'), `<a href="tel:${esc(o.phone)}"><bdi dir="ltr">${esc(o.phone)}</bdi></a>`)}${row(t('f_gov'), esc(govName(o.gov)))}${row(t('a_s_address'), esc(o.area))}
+      ${row(t('a_account'), o.social && (account ? `<a href="${esc(account)}" target="_blank" rel="noopener">${shown}</a>` : shown))}
+      ${row(t('a_order_notes'), esc(o.notes))}${o.gift ? row(t('a_order_gift'), esc(o.gift_note) || t('a_yes')) : ''}</dl>`;
+  }
+  /** Every line of the history, going back too, with the time and the name. */
+  function timeline() {
+    const all = [{ step: 'new', at: o.created_at }, ...(o.history || [])];
+    if (all.at(-1).step !== o.status) all.push({ step: o.status, at: '' }); // from before the steps were written down, or changed by hand in the Sheet
+    return track(all.map((x, i) => ({ title: stepName(x.step), at: x.at, who: x.who, state: i < all.length - 1 ? 'done' : 'now' })));
+  }
+  const contact = kind => (o.gift ? pill(t('a_copy_message'), { kind, attrs: 'data-tell' }) : pill(t(kind === 'primary' ? 'a_tell_yes' : 'a_wa_customer'), { kind, href: orderChat(o), attrs: 'target="_blank" rel="noopener" data-tell' }));
+
+  /** One question at a time: who works here, tell the customer, or the next step. */
+  function footer() {
+    if (naming) return `<p><b>${t('a_al_who')}</b></p><div class="wrap-chips">${items(db.private_settings.team_names).map(x => `<button type="button" class="chip" data-who="${esc(x)}">${esc(x)}</button>`).join('')}<button type="button" class="chip" data-who="">${t('a_al_nobody')}</button></div>`;
+    const wait = waiting ? ' disabled' : '', back = previous(), undo = back ? `<button type="button" class="link-btn" data-undo${wait}>${t('a_undo')}</button>` : '';
+    if (isUntold(o)) return `<p><b>${t('a_tell', { name: o.gift ? t('a_the_customer') : esc(firstName(o.name)) })}</b></p>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}${contact('primary')}<div class="foot-row"><button type="button" class="link-btn" data-not-now>${t('a_tell_no')}</button>${undo}</div>`;
+    const path = stepsOf(STEPS), next = path[path.indexOf(o.status) + 1], onWay = STEPS.includes(o.status);
+    return `${onWay && next ? pill(t('a_next', { step: t(`a_st_${next}`) }), { attrs: `data-step="${next}"${wait}` }) : ''}<div class="foot-row">${onWay ? ['returned', 'cancelled'].map(x => `<button type="button" class="chip" data-step="${x}"${wait}>${t(`a_st_${x}`)}</button>`).join('') : ''}${undo}</div>`;
+  }
+  /** The step before this one, or '' at the start. */
+  function previous() {
+    if (o.history?.length) return orderPath(o, o.history).at(-2)?.step || '';
+    return o.status === 'new' ? '' : stepsOf(STEPS)[stepsOf(STEPS).indexOf(o.status) - 1] || 'new';
+  }
+
+  function draw() {
+    const page = orderPage(o), marks = orderMarks(o).filter(x => x !== t('a_not_told')), inFoot = foot.contains(document.activeElement);
+    body.innerHTML = `<p class="order-head"><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span><small class="num">${when(o.created_at)}</small></p>
+      ${marks.map(x => `<p class="notice">${x}</p>`).join('')}${o.team_note ? `<p class="notice"><b>${t('a_team_note')}</b><br>${esc(o.team_note)}</p>` : ''}
+      ${details()}<div class="order-tools">${isUntold(o) ? '' : contact('secondary')}${page ? pill(t('a_order_page'), { kind: 'secondary', href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${db.script >= 2 ? pill(t('a_order_edit'), { kind: 'secondary', attrs: 'data-edit-order' }) : ''}</div>
+      <h3>${t('step_products')}</h3>${savedLines(o, db.products, db.categories)}${savedSums(o)}<h3>${t('a_steps')}</h3>${timeline()}
+      <p class="note">${t('a_source')}: ${[sourceName(o.source || 'direct'), o.campaign && `<bdi>${esc(o.campaign)}</bdi>`].filter(Boolean).join(' · ')}<br>${t('a_order_lang')}: ${t(o.lang === 'en' ? 'a_lang_en' : 'a_lang_ar')}</p>`;
+    foot.innerHTML = footer();
+    if (inFoot) foot.querySelector('a, button:not(:disabled)')?.focus();
+  }
+  const refresh = () => { draw(); onChange(o); };
+
+  /** Changes to one order go out one after the other, so the last tap wins. When one fails, the ones behind it are not sent, and the order shows what is really saved. */
+  async function send(action, more, now = {}) {
+    sentAny = true;
+    waiting++;
+    try {
+      queue = queue.then(() => api(action, { ...orderId(saved), ...more }));
+      const { order } = await queue;
+      Object.assign(saved, now, order);
+      loadedAt = 0; // the numbers are old now
+    } finally {
+      if (!--waiting) { queue = Promise.resolve(); Object.assign(o, saved); refresh(); }
+    }
+  }
+  function change(now, action, more) {
+    Object.assign(o, now);
+    const done = send(action, more, now).catch(err => toast(err.message, 'close'));
+    refresh();
+    return done;
+  }
+  const setTold = step => change({ told: step }, 'editOrder', { changes: { told: step } });
+  function setStep(step) {
+    if (!nameAsked && !who() && items(db.private_settings?.team_names).length) { naming = step; draw(); return; }
+    const goesBack = rank(step) < rank(o.status), at = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 16).replace('T', ' '); // Baghdad
+    change({ status: step, ...(o.history && { history: [...o.history, { at, step, who: who() }] }) }, 'setOrderStatus', { status: step, who: who() });
+    if (goesBack && o.told && rank(o.told) > rank(step)) setTold(step); // so that the question comes again when the order gets there once more
+  }
+
+  /** What the team may correct. Products, governorate and money stay as the customer sent them. */
+  function edit() {
+    const draft = Object.fromEntries(['name', 'phone', 'area', 'notes', 'social', 'team_note'].map(k => [k, String(o[k] ?? '')])), before = { ...draft };
+    const e = openDrawer({ title: t('a_order_edit'), foot: saveBar(t('a_save')), body: input('name', t('f_name'), draft.name, 'maxlength="80" dir="auto"') + input('phone', t('f_phone'), draft.phone, 'type="tel" maxlength="24" dir="ltr"')
+      + input('area', t('f_area'), draft.area, 'maxlength="200" dir="auto"') + area('notes', t('a_order_notes'), draft.notes) + input('social', t('a_account'), draft.social, 'maxlength="300" dir="auto" autocapitalize="none" autocorrect="off" spellcheck="false"') + area('team_note', t('a_team_note'), draft.team_note) });
+    bind(e, draft);
+    e.querySelector('[data-save]').addEventListener('click', () => saving(e, async () => {
+      const changes = Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== before[k]));
+      if (Object.keys(changes).length) { await send('editOrder', { changes }); toast(t('a_saved')); }
+      closeDrawer(e);
+    }));
+  }
+
+  d.addEventListener('click', e => {
+    const step = e.target.closest('[data-step]')?.dataset.step, name = e.target.closest('[data-who]')?.dataset.who;
+    if (step) setStep(step);
+    else if (name !== undefined) { nameAsked = true; if (name) store.set(WHO_KEY, name); const chosen = naming; naming = ''; setStep(chosen); }
+    else if (e.target.closest('[data-undo]')) setStep(previous());
+    else if (e.target.closest('[data-not-now]')) setTold(o.status);
+    else if (e.target.closest('[data-tell]')) {
+      if (o.gift) copyText(orderText(o), t('a_message_copied'));
+      if (isUntold(o)) setTimeout(() => setTold(o.status)); // after WhatsApp opened: the link must still be there for this tap
+    } else if (e.target.closest('[data-edit-order]')) edit();
+  });
+  draw();
+  // The list has everything but the products, and someone else may have changed the order since.
+  if (db.script >= 2) api('getOrder', orderId(o)).then(({ order }) => { if (!sentAny) { Object.assign(o, order); saved = { ...o }; refresh(); } }).catch(err => toast(err.message, 'close'));
+  return d;
+}
 
 function ordersView(el) {
   const filter = { status: '', limit: 30 };
-  const statusButtons = o => STATUS.map(x => `<button type="button" class="chip" data-status="${x}" aria-pressed="${x === o.status}">${t(`a_st_${x}`)}</button>`).join('');
-  const money = o => [[t('sum_products'), o.products_total], [t('sum_discount'), -o.discount], [t('sum_delivery'), o.delivery], [t('sum_gift'), o.gift_fee]]
-    .filter(([, n]) => n).map(([name, n]) => `${name} ${formatPrice(n)}`).join(' · ');
-
-  const card = o => `<article class="order" data-no="${esc(o.order_no)}" data-phone="${esc(o.phone)}">
-    <div class="order-head"><b><bdi dir="ltr">${esc(o.order_no)}</bdi></b><small class="num">${when(o.created_at)}</small></div>
-    <p><b>${esc(o.name)}</b> · ${esc(govName(o.gov))}${o.area ? ` · ${esc(o.area)}` : ''}</p>
-    <p class="order-items">${sizeText(o.items)}</p>
-    ${o.gift ? `<p><b>${t('a_order_gift')}</b>${o.gift_note ? `: ${esc(o.gift_note)}` : ''}</p>` : ''}${o.notes ? `<p>${t('a_order_notes')}: ${esc(o.notes)}</p>` : ''}
-    <p class="order-total"><b class="num">${formatPrice(o.total)}</b><small class="num">${money(o)}</small></p>
-    <div class="order-status" role="group" aria-label="${esc(o.order_no)}">${statusButtons(o)}</div>
-    <div class="order-actions"><a class="pill pill-secondary" href="${esc(waCustomer(o))}" target="_blank" rel="noopener">${icon('chat')}${t('a_wa_customer')}</a><a class="text-link" href="tel:${esc(o.phone)}"><bdi dir="ltr">${esc(o.phone)}</bdi></a></div></article>`;
+  const card = o => `<article class="order" data-no="${esc(o.order_no)}"><button type="button" class="order-open" data-order="${db.orders.indexOf(o)}">
+    <span class="order-head"><b><bdi dir="ltr">${esc(o.order_no)}</bdi></b><small class="num">${when(o.created_at)}</small></span>
+    <span class="order-head"><span><b>${esc(o.name)}</b> · ${esc(govName(o.gov))}</span><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span></span>
+    <span class="num">${t('kit_pieces')}: ${Number(o.pieces) || 0} · <b>${formatPrice(o.total)}</b>${o.gift ? ` · ${t('a_order_gift')}` : ''}</span>
+    ${orderMarks(o).map(x => `<span class="order-mark">${x}</span>`).join('')}</button></article>`;
 
   function drawFilter() {
-    const n = x => db.orders.filter(o => !x || o.status === x).length;
-    el.querySelector('.chips').innerHTML = [['', t('all')], ...STATUS.map(x => [x, t(`a_st_${x}`)])].map(([x, name]) => `<button type="button" class="chip" data-filter="${x}" aria-pressed="${x === filter.status}">${name} <span class="num">${n(x)}</span></button>`).join('');
+    const n = x => db.orders.filter(o => o.status === x).length + (db.older[x] || 0), shown = stepsOf(STATUS), all = db.orders.length + Object.values(db.older).reduce((a, b) => a + b, 0);
+    el.querySelector('.chips').innerHTML = [['', t('all'), all], ...shown.map(x => [x, t(`a_st_${x}`), n(x)])].map(([x, name, count]) => `<button type="button" class="chip" data-filter="${x}" aria-pressed="${x === filter.status}">${name} <span class="num">${count}</span></button>`).join('');
   }
   function drawList() {
     const found = db.orders.filter(o => !filter.status || o.status === filter.status);
@@ -795,32 +934,26 @@ function ordersView(el) {
     el.innerHTML = `<div class="view-head"><h1 class="title">${t('a_orders')}</h1><button type="button" class="back-pill" data-reload>${t('a_reload')}</button></div><div class="chips"></div><div class="orders"></div>`;
     drawList();
   }
-
-  /** The button changes at once; it goes back if the Sheet says no. The card stays in place, so a wrong tap is easy to fix. */
-  async function setStatus(button) {
-    const box = button.closest('.order'), o = db.orders.find(x => x.order_no === box.dataset.no && x.phone === box.dataset.phone), before = o.status;
-    const paint = () => { box.querySelector('.order-status').innerHTML = statusButtons(o); drawFilter(); };
-    if (button.dataset.status === before) return;
-    o.status = button.dataset.status;
-    paint();
-    try { await api('setOrderStatus', { order_no: o.order_no, phone: o.phone, status: o.status, who: who() }); loadedAt = 0; } catch (err) { o.status = before; paint(); toast(err.message, 'close'); }
+  /** The list may have been loaded again while the order is open. */
+  function open(o) {
+    const d = openOrder(o, changed => { const i = db.orders.findIndex(x => sameOrder(x, changed)); if (i >= 0) db.orders[i] = changed; drawList(); });
+    d.addEventListener('close', () => el.querySelector(`[data-order="${db.orders.findIndex(x => sameOrder(x, o))}"]`)?.focus({ preventScroll: true })); // the button that opened it was drawn again
   }
 
-  /** From a tapped alert: that one order, or with no number every order that waits. */
+  /** From a tapped alert: opens that order, or with no number shows every order that waits. */
   function find(no) {
     const at = db.orders.findIndex(o => o.order_no === no);
     Object.assign(filter, { status: no ? '' : 'new', limit: Math.max(30, at + 1) });
     drawList();
     if (!no) return;
     if (at < 0) { el.querySelector('.orders').insertAdjacentHTML('afterbegin', `<p class="notice" role="status">${t('a_order_late')}</p>`); return; }
-    const box = [...el.querySelectorAll('.order')].find(x => x.dataset.no === no);
-    box.classList.add('is-rung');
-    box.scrollIntoView({ block: 'center' });
+    el.querySelector(`[data-order="${at}"]`).scrollIntoView({ block: 'center' });
+    if (!document.querySelector(`.order-drawer[aria-label="${no}"]`)) open(db.orders[at]);
   }
 
   el.addEventListener('click', e => {
-    const status = e.target.closest('[data-status]'), chip = e.target.closest('[data-filter]');
-    if (status) setStatus(status);
+    const order = e.target.closest('[data-order]'), chip = e.target.closest('[data-filter]');
+    if (order) open(db.orders[order.dataset.order]);
     else if (chip) { filter.status = chip.dataset.filter; filter.limit = 30; drawList(); }
     else if (e.target.closest('[data-more]')) { filter.limit += 30; drawList(); }
     else if (e.target.closest('[data-reload]')) reloadNow(e.target.closest('[data-reload]'));
@@ -847,6 +980,7 @@ async function openTapped(reload) {
 const LINKS = [['bio', 'a_src_bio'], ['story', 'a_src_story'], ['ads', 'a_src_ads'], ['reply', 'a_src_reply']]; // saved with each order as its source
 const sourceLink = source => `${SITE_URL}/?utm_source=${source}`;
 const SOURCES = ['direct', 'bio', 'story', 'ads', 'reply', 'instagram', 'facebook', 'tiktok', 'google', 'whatsapp'];
+const sourceName = x => (SOURCES.includes(x) ? t(`a_src_${x}`) : `<bdi>${esc(x)}</bdi>`);
 
 function numbersView(el) {
   const table = (title, rows, hint = '') => `<section class="settings-group"><h2>${title}</h2>${hint ? `<p class="note">${hint}</p>` : ''}${rows.length
@@ -857,12 +991,12 @@ function numbersView(el) {
   const productName = code => { const p = db.products.find(x => x.code === code); return `${p ? `${esc(pick(p, 'name'))} ` : ''}<small><bdi>${esc(code)}</bdi></small>`; };
 
   function draw() {
-    const { week, last, searches } = db.numbers, one = key => [week[key], last[key]], price = key => one(key).map(formatPrice);
+    const { week, last, searches } = db.numbers, one = key => [week[key], last[key]], price = key => one(key).map(n => formatPrice(n));
     el.innerHTML = `<div class="view-head"><h1 class="title">${t('a_numbers')}</h1><button type="button" class="back-pill" data-reload>${t('a_reload')}</button></div>
       ${table(t('a_n_orders'), [[t('a_n_orders'), ...one('orders')], [t('a_n_value'), ...price('value')], [t('a_n_average'), ...price('average')], [t('a_n_delivered'), ...one('delivered')], [t('a_n_returned'), ...one('returned')]], t('a_n_hint'))}
       ${table(t('a_n_products'), beside(week.products.slice(0, 10), last.products, productName).slice(0, week.products.length ? Math.min(10, week.products.length) : 10))}
       ${table(t('a_n_govs'), beside(week.govs, last.govs, g => esc(govName(g))))}
-      ${table(t('a_n_sources'), beside(week.sources, last.sources, x => (SOURCES.includes(x) ? t(`a_src_${x}`) : `<bdi>${esc(x)}</bdi>`)))}
+      ${table(t('a_n_sources'), beside(week.sources, last.sources, sourceName))}
       <section class="settings-group"><h2>${t('a_n_searches')}</h2><p class="note">${t('a_n_searches_hint')}</p>${searches.length
     ? `<ol class="searches">${searches.map(([term, n]) => `<li><span>${esc(term)}</span> <b class="num">${n}</b></li>`).join('')}</ol>` : `<p class="note">${t('a_n_empty')}</p>`}</section>
       <section class="settings-group"><h2>${t('a_links')}</h2><p class="note">${t('a_links_hint')}</p>${LINKS.map(([source, label]) => `<div class="copy-row"><p><b>${t(label)}</b><br><bdi dir="ltr">${sourceLink(source)}</bdi></p>${pill(t('a_copy'), { kind: 'secondary', attrs: `data-copy="${source}"` })}</div>`).join('')}</section>`;
@@ -1089,20 +1223,20 @@ const GROUPS = [
   ['a_g_hero', ['announce*', 'hero_line1*', 'hero_line2*', 'hero_sub*', 'hero_photo', 'how_video_url']],
   ['a_g_trust', ['trust_1_title*', 'trust_1_text*', 'trust_2_title*', 'trust_2_text*', 'trust_3_title*', 'trust_3_text*', 'trust_4_title*', 'trust_4_text*']],
   ['a_g_story', ['story*']],
-  ['a_g_shop', ['show_sold_out', 'price_bands']],
+  ['a_g_shop', ['show_sold_out', 'price_bands', 'social_on']],
   ['a_g_marketing', ['meta_pixel_id']],
-  ['a_g_alerts', ['alert_wait_minutes', 'alert_quiet', 'alert_email', 'team_names']], // private: their own tab in the Sheet
+  ['a_g_alerts', ['alert_wait_minutes', 'alert_quiet', 'alert_email', 'team_names', 'order_page_days']], // private: their own tab in the Sheet
 ]; // * = one field per language
 const EXAMPLES = {
   whatsapp_number: '9647XXXXXXXXX', return_phone: '07XXXXXXXXX', instagram_url: 'https://www.instagram.com/…', facebook_url: 'https://www.facebook.com/…', tiktok_url: 'https://www.tiktok.com/@…',
   delivery_fees: 'نينوى=3000; *=5000', delivery_days: 'نينوى=1-2; *=2-4', free_delivery_pieces: '2', free_delivery_from: '50000', offer_value: '20', gift_wrap_price: '2000',
   price_bands: '15000, 25000', how_video_url: 'https://www.instagram.com/reel/…', meta_pixel_id: '123456789012345',
-  alert_wait_minutes: '60', alert_quiet: '23-9', alert_email: 'name@gmail.com', team_names: 'سارة\nعلي',
+  alert_wait_minutes: '60', alert_quiet: '23-9', alert_email: 'name@gmail.com', team_names: 'سارة\nعلي', order_page_days: '60',
 };
 const HINTS = {
   delivery_fees: 'a_h_delivery_fees', delivery_days: 'a_h_delivery_days', free_delivery_pieces: 'a_h_empty_off', free_delivery_from: 'a_h_empty_off',
   offer_value: 'a_h_offer_value', offer_ends: 'a_h_offer_ends', gift_wrap_price: 'a_h_gift_wrap', meta_pixel_id: 'a_h_meta_pixel',
-  alert_wait_minutes: 'a_h_alert_wait', alert_quiet: 'a_h_alert_quiet', alert_email: 'a_h_alert_email', team_names: 'a_h_team_names',
+  alert_wait_minutes: 'a_h_alert_wait', alert_quiet: 'a_h_alert_quiet', alert_email: 'a_h_alert_email', team_names: 'a_h_team_names', order_page_days: 'a_h_order_page_days',
 };
 const CHOICES = {
   parcel_check: [['', 'a_pc_none'], ['all', 'a_pc_all'], ['nineveh', 'a_pc_nineveh'], ['outside', 'a_pc_outside']],
@@ -1121,13 +1255,13 @@ function settingsView(el) {
     if (key === 'hero_photo') return photoSlot(key, text, state);
     if (/^story_|_text_/.test(key)) return area(key, text, value, `s-${key}`);
     if (key === 'team_names') return lines(key, text, value, example, `s-${key}`, t(HINTS[key]));
-    const type = key === 'offer_ends' ? 'type="date"' : key === 'alert_email' ? 'type="email" dir="ltr"' : /^alert_|_(url|number|phone|id)$|^price_bands|^free_|_price$/.test(key) ? `dir="ltr" ${/_url$/.test(key) ? 'inputmode="url"' : /number|phone|id$|^free_|_price$|_minutes$/.test(key) ? 'inputmode="numeric"' : ''}` : 'dir="auto"';
-    return input(key, text, value, `${type}${example ? ` placeholder="${esc(example)}"` : ''}`, `s-${key}`, [HINTS[key] && t(HINTS[key]), example && /delivery|offer|alert/.test(key) ? t('a_example', { x: `<bdi>${esc(example)}</bdi>` }) : ''].filter(Boolean).join('<br>'));
+    const type = key === 'offer_ends' ? 'type="date"' : key === 'alert_email' ? 'type="email" dir="ltr"' : /^alert_|_(url|number|phone|id)$|^price_bands|^free_|_price$|^order_page/.test(key) ? `dir="ltr" ${/_url$/.test(key) ? 'inputmode="url"' : /number|phone|id$|^free_|_price$|_minutes$|^order_page/.test(key) ? 'inputmode="numeric"' : ''}` : 'dir="auto"';
+    return input(key, text, value, `${type}${example ? ` placeholder="${esc(example)}"` : ''}`, `s-${key}`, [HINTS[key] && t(HINTS[key]), example && /delivery|offer|alert|order_page/.test(key) ? t('a_example', { x: `<bdi>${esc(example)}</bdi>` }) : ''].filter(Boolean).join('<br>'));
   }
   const draw = () => {
     const opened = [...el.querySelectorAll('details[open]')].map(d => d.dataset.group);
     el.innerHTML = `${backTo('more')}<h1 class="title">${t('a_settings')}</h1>
-      ${GROUPS.filter(([title]) => title !== 'a_g_alerts' || db.private_settings).map(([title, keys]) => `<details class="more-fields" data-group="${title}"${opened.includes(title) ? ' open' : ''}><summary>${t(title)}</summary>${keys.map(k => (k.endsWith('*')
+      ${GROUPS.filter(([title]) => title !== 'a_g_alerts' || db.private_settings).map(([title, keys]) => `<details class="more-fields" data-group="${title}"${opened.includes(title) ? ' open' : ''}><summary>${t(title)}</summary>${keys.filter(k => k !== 'social_on' || db.script >= 2).map(k => (k.endsWith('*')
         ? one(`${k.slice(0, -1)}_ar`, `${label(k.slice(0, -1))} · ${t('a_lang_ar')}`) + one(`${k.slice(0, -1)}_en`, `${label(k.slice(0, -1))} · ${t('a_lang_en')}`) : one(k, label(k)))).join('')}</details>`).join('')}
       ${saveBar(t('a_save'))}`;
   };
@@ -1177,6 +1311,7 @@ async function start() {
   db.reviews ||= [];
   db.orders ||= [];
   db.numbers ||= { week: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, last: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, searches: [] };
+  keepOrders(db);
   main.innerHTML = '';
   for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, numbers: numbersView, ...(db.script >= 2 ? { alerts: alertsView } : {}), more: moreView, categories: categoriesView, reviews: reviewsView, settings: settingsView })) addView(name, build);
   drawTabs();

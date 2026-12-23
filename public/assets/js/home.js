@@ -1,9 +1,9 @@
 // Home page. The hero and the four short points are already in index.html, so they never wait for the catalog.
 import './cart.js';
-import { t, pick, getLang, formatPrice } from './i18n.js';
+import { t, pick, formatPrice } from './i18n.js';
 import { newestFirst, available, bandLimits, bandOf, img, esc } from './data.js';
 import { list, byPlace } from './pricing.js';
-import { faq } from './content.js';
+import { faq, dateWords } from './content.js';
 import { startPage, icon, pill, categoryTile, productGrid, reviewCard, questions, outLink, offerTitle, syncText, QMAN } from './ui.js';
 
 /* ---------- The picture the visitor finishes ---------- */
@@ -37,7 +37,6 @@ function trust(s) {
   }).join('');
 }
 
-const dateWords = day => new Intl.DateTimeFormat(getLang() === 'en' ? 'en-GB' : 'ar-IQ-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 function offer(s) {
   const title = offerTitle(s), text = pick(s, 'promo_text'), only = list(s.offer_categories);
   if (!title) return '';

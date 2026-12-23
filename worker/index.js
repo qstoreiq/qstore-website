@@ -16,6 +16,8 @@ export default {
       if (path === '/api/push') return await team(request, url, env);
       if (path === '/api/late') return await late(request, url, env);
       if (path === '/api/notify') return await notify(request, url, env);
+      if (path.startsWith('/api/o/')) return await orderData(request, url, env, ctx);
+      if (path.startsWith('/o/')) return await orderPage(request, url, env);
       if (path.startsWith('/img/')) return await linkPicture(url, env, ctx);
       if (path.startsWith('/p/') || path.startsWith('/c/')) return await page(request, url, env, ctx);
       if (path === '/sitemap.xml') return await sitemap(url, env, ctx);
@@ -170,11 +172,57 @@ async function linkPicture(url, env, ctx) {
   const data = JSON.parse((await catalogCopy(url, env, ctx)).text);
   const known = data.products.some(p => p.photos?.includes(id)) || data.categories.some(c => c.photo === id);
   if (!known) return general();
-  const res = await fetch(`https://lh3.googleusercontent.com/d/${id}=w1200-rj`, { signal: AbortSignal.timeout(10_000) });
+  let res;
+  for (const width of [1200, 800, 500]) { // WhatsApp shows no picture above 600 KB
+    await res?.body?.cancel();
+    res = await fetch(`https://lh3.googleusercontent.com/d/${id}=w${width}-rj`, { signal: AbortSignal.timeout(10_000) });
+    if (!(Number(res.headers.get('Content-Length')) > 550_000)) break;
+  }
   if (!res.ok || !(res.headers.get('Content-Type') || '').startsWith('image/')) return general();
   const picture = new Response(res.body, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=2592000' } });
   ctx.waitUntil(caches.default.put(key, picture.clone()));
   return picture;
+}
+
+/* ---------- A customer's own order: /o/<secret>-<code of the first product> ---------- */
+
+/**
+ * The page comes without the order. Only the photo of the first product is in its tags, for the link preview in WhatsApp.
+ * WhatsApp waits for about 3 seconds, so this never asks Google.
+ */
+async function orderPage(request, url, env) {
+  const [, token, code = ''] = url.pathname.match(/^\/o\/([^-]+)(?:-(.+))?$/) || [];
+  if (!TOKEN.test(token)) return env.ASSETS.fetch(request); // the friendly 404 page
+  const shell = await env.ASSETS.fetch(new Request(new URL('/order', url)));
+  const answer = new Response(shell.body, { headers: { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'private, no-cache', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer' } });
+  let photo;
+  try {
+    const wanted = decodeURIComponent(code).toUpperCase(), copy = await readCopy(url, env);
+    photo = copy && JSON.parse(copy.text).products.find(p => p.code.toUpperCase() === wanted)?.photos?.[0];
+  } catch (err) { console.error('Order preview:', err.message); }
+  if (!photo) return answer;
+  const drop = { element(el) { el.remove(); } }; // the fixed 1200×630 belongs to the general picture
+  return new HTMLRewriter()
+    .on('meta[property="og:image"]', attr(/^https:/.test(photo) ? photo : `${url.origin}/img/${encodeURIComponent(photo)}.jpg`))
+    .on('meta[property="og:image:width"]', drop)
+    .on('meta[property="og:image:height"]', drop)
+    .transform(answer);
+}
+
+/** What the script lets out about one order. Kept for 30 seconds, so an open page doesn't ask Google every time. */
+async function orderData(request, url, env, ctx) {
+  const token = url.pathname.slice('/api/o/'.length), none = () => json({ ok: false, error: 'not_found' }, 404);
+  const { success } = await env.PAGE_LIMIT.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
+  if (!success) return json({ ok: false, error: 'slow_down' }, 429);
+  if (!TOKEN.test(token)) return none();
+  const key = new Request(new URL(`/__order/${token}`, url)), kept = await caches.default.match(key);
+  if (kept) return json(await kept.json());
+  let answer;
+  try { answer = await askScript(env, { action: 'orderPage', token, key: env.ORDER_KEY }); } catch (err) { console.warn('Order page:', err.message); }
+  if (answer?.error === 'not_found') return none();
+  if (!answer?.ok) return json({ ok: false, error: 'busy' }, 503);
+  ctx.waitUntil(caches.default.put(key, new Response(JSON.stringify(answer), { headers: { 'Cache-Control': 'public, max-age=30' } })));
+  return json(answer);
 }
 
 /* ---------- Orders and searches: passed on to the Google Sheet ---------- */
@@ -248,8 +296,8 @@ async function saveAndRing(url, env, row) {
     if (first && !answer.again) await ring(env, 'new', row);
     return;
   }
-  // The script collects it within 30 minutes. A week is the longest we keep it.
-  try { await env.KV.put(name, JSON.stringify({ order: row, at }), { expirationTtl: 7 * 86400 }); } catch (err) { console.error('Late order not kept:', err.message); }
+  // The script collects it within 30 minutes. A week is the longest we keep it. When it is sent again, the first one stays here with its time.
+  try { if (first || !await env.KV.get(name)) await env.KV.put(name, JSON.stringify({ order: row, at }), { expirationTtl: 7 * 86400 }); } catch (err) { console.error('Late order not kept:', err.message); }
   if (first) await ring(env, 'late', row);
   if (await saving) await env.KV.delete(name);
 }

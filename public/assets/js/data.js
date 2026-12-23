@@ -25,12 +25,13 @@ export function toggleFav(code) {
 const CACHE_KEY = 'qs_catalog';
 const wantFresh = new URLSearchParams(location.search).get('fresh') === '1';
 
-async function getJson(url, seconds = 25) {
+/** Throws when the answer isn't good. err.status = what the server said, if it said anything. */
+export async function getJson(url, seconds = 25) {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), seconds * 1000);
   try {
     const res = await fetch(url, { signal: stop.signal });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`HTTP ${res.status}`), { status: res.status });
     return await res.json();
   } finally { clearTimeout(timer); }
 }
@@ -115,6 +116,21 @@ export const westernDigits = s => String(s ?? '').replace(/[٠-٩۰-۹]/g, d => 
 export const normalize = s => westernDigits(s).toLowerCase()
   .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
   .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
+
+/** The customer's account: an Instagram name in small letters, a Facebook link, or the words as they were written. The same as social_() in Code.gs. */
+export function cleanSocial(v) {
+  const s = String(v ?? '').trim().slice(0, 300).replace(/\s+/g, ' ').replace(/^[@\s]+/, ''), short = s.split('?')[0].trim();
+  const face = short.match(/^(?:https?:\/\/)?((?:[\w-]+\.)?(?:facebook\.com|fb\.com|fb\.me)\/\S+)$/i);
+  if (face) {
+    const id = /profile\.php$/i.test(face[1]) && s.match(/[?&]id=(\d+)/); // this kind of link is nothing without its number
+    return `https://${face[1]}${id ? `?id=${id[1]}` : ''}`.slice(0, 200);
+  }
+  const insta = short.match(/^(?:https?:\/\/)?(?:[\w-]+\.)?instagram\.com\/(?:stories\/)?@?([\w.]{1,30})(?:\/.*)?$/i);
+  if (insta && !/^(p|reels?|tv|explore|share|direct|accounts)$/i.test(insta[1])) return insta[1].toLowerCase();
+  return /^[\w.]{1,30}$/.test(short) ? short.toLowerCase() : short.slice(0, 60);
+}
+/** The address of a cleaned account, or '' when it is only a name someone wrote. */
+export const socialUrl = s => (/^[\w.]{1,30}$/.test(s) ? `https://www.instagram.com/${s}/` : /^https:\/\/(?:[\w-]+\.)?(?:facebook\.com|fb\.com|fb\.me)\//i.test(s) ? s : '');
 
 const haystacks = new WeakMap();
 /** Products matching every typed word in name, code or tags. */

@@ -13,12 +13,13 @@
     "binding": "ASSETS",
     "not_found_handling": "404-page",
     // Every other path is a plain file: free and without a daily limit.
-    "run_worker_first": ["/api/*", "/img/*", "/p/*", "/c/*", "/sitemap.xml", "/robots.txt", "/index.html", "/admin.html", "/category.html", "/product.html"]
+    "run_worker_first": ["/api/*", "/img/*", "/p/*", "/c/*", "/o/*", "/sitemap.xml", "/robots.txt", "/index.html", "/admin.html", "/category.html", "/product.html"]
   },
   "kv_namespaces": [{ "binding": "KV", "id": "6069f61cd37b4282908fe51cd7b3733f" }],
   "ratelimits": [
     { "name": "VISITOR_LIMIT", "namespace_id": "7204101", "simple": { "limit": 5, "period": 60 } },
-    { "name": "ADDRESS_LIMIT", "namespace_id": "7204102", "simple": { "limit": 60, "period": 60 } }
+    { "name": "ADDRESS_LIMIT", "namespace_id": "7204102", "simple": { "limit": 60, "period": 60 } },
+    { "name": "PAGE_LIMIT", "namespace_id": "7204103", "simple": { "limit": 30, "period": 60 } }
   ],
   "observability": { "enabled": true }
 }

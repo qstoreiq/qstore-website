@@ -1,6 +1,6 @@
 // Shared pieces: header, footer, menu, cards, drawer, toast, favorites, search.
 import { t, pick, getLang, setLang, formatPrice, applyStatic } from './i18n.js';
-import { FALLBACK_SETTINGS } from './config.js';
+import { FALLBACK_SETTINGS, SITE_URL } from './config.js';
 import { isPreview, loadCatalog, searchProducts, esc, imgAttrs, drawing, prices, favs, toggleFav, visitorId } from './data.js';
 import { inOffer, offerEnded } from './pricing.js';
 
@@ -43,6 +43,8 @@ export const icon = (name, cls = '') =>
 
 /** Keeps sizes like 30×40 in the right order inside Arabic text. */
 export const sizeText = s => esc(s).replace(/\d+(?:\s*[×xX*]\s*\d+)+(?: \+\d+)?/g, '<bdi dir="ltr">$&</bdi>');
+/** "2026-12-24T14:05…" or "2026-12-24 14:05" → 24/12 · 14:05 */
+export const when = at => `<bdi dir="ltr">${at.slice(8, 10)}/${at.slice(5, 7)} · ${at.slice(11, 16)}</bdi>`;
 /** Escaped text whose phone numbers can be tapped. */
 export const phoneText = s => esc(s).replace(/0\d{10}/g, '<a href="tel:$&"><bdi dir="ltr">$&</bdi></a>');
 
@@ -95,6 +97,8 @@ export function priceHtml(p) {
 
 export const productUrl = p => `/p/${encodeURIComponent(p.code)}`;
 export const categoryUrl = c => `/c/${encodeURIComponent(c.slug)}`;
+/** The whole address of a customer's order page, for messages. The code is only there for the photo in WhatsApp's link preview. A private test link gives its own address. */
+export const orderUrl = (token, code) => `${location.hostname.endsWith(new URL(SITE_URL).hostname) ? SITE_URL : location.origin}/o/${token}${code ? `-${encodeURIComponent(code)}` : ''}`;
 
 export const heart = p => `<button type="button" class="heart" data-fav="${esc(p.code)}" aria-pressed="${favs().includes(p.code)}" aria-label="${esc(t('fav_add', { name: pick(p, 'name') }))}">${icon('heart')}</button>`;
 
@@ -140,6 +144,9 @@ export function reviewCard(r) {
 
 /** The three steps of a category, numbered. */
 export const stepList = steps => `<ol class="steps3">${steps.map((s, i) => `<li data-n="${i + 1}"><span>${esc(s)}</span></li>`).join('')}</ol>`;
+/** The way of an order, from top to bottom. rows: [{title, at, who, text, state: 'done' | 'now' | 'next'}] */
+export const track = rows => `<ol class="track">${rows.map(r => `<li class="is-${r.state}"${r.state === 'now' ? ' aria-current="step"' : ''}><i>${r.state === 'done' ? icon('check') : ''}</i><div><b>${esc(r.title)}</b>
+  <small class="num">${[r.at && when(r.at), r.who && esc(r.who)].filter(Boolean).join(' · ')}</small>${r.text ? `<p>${esc(r.text)}</p>` : ''}</div></li>`).join('')}</ol>`;
 export const questions = list => list.map(([q, a]) => `<details class="more-fields"><summary>${esc(q)}</summary><p class="note">${phoneText(a)}</p></details>`).join('');
 
 /* ---------- Toast ---------- */

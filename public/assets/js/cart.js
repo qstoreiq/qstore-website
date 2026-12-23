@@ -1,21 +1,21 @@
 // Cart state, cart drawer (2 steps) and the WhatsApp order message. All money comes from quote() in pricing.js.
 // Importing this file is enough: it listens for the header cart button and the + buttons.
 import { t, pick, getLang, formatPrice, GOVERNORATES } from './i18n.js';
-import { loadCatalog, westernDigits, esc, local, visitorId, lowPrice, available } from './data.js';
+import { loadCatalog, westernDigits, esc, local, visitorId, lowPrice, available, cleanSocial } from './data.js';
 import { quote, list as codeList } from './pricing.js';
-import { govName } from './content.js';
+import { sumRows } from './content.js';
 import { source, pixel } from './track.js';
-import { icon, pill, toast, copyText, phoneText, shopPhone, openDrawer, setCartCount, waUrl, frame, tileStyle, sizeText, emptyState, productUrl, stepList } from './ui.js';
+import { icon, pill, toast, copyText, phoneText, shopPhone, openDrawer, setCartCount, waUrl, frame, tileStyle, sizeText, emptyState, productUrl, orderUrl, stepList } from './ui.js';
 
 const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', GOV_KEY = 'qs_gov', MAX_QTY = 99;
 
 /* ---------- State ---------- */
 // line: {code, option, qty, price, name_ar, name_en}. price/name = what the customer last saw.
 let lines = [];
-let products = [], categories = [], settings = {};
+let products = [], categories = [], settings = {}, script = 0;
 // Kept while the page is open, not reused for the next order.
 let notes = '', gift = { on: false, note: '', hidePrice: true };
-let sent = { text: '', number: '' }; // the order that was sent last
+let sent = { text: '', number: '', token: '' }; // the order that was sent last
 
 const count = () => lines.reduce((n, l) => n + l.qty, 0);
 function loadLines() {
@@ -73,18 +73,8 @@ function recheck() {
 
 const sum = (gov = chosenGov(), wrap = gift.on) => quote({ lines: lines.map(l => ({ category: find(l.code)?.category, price: l.price, qty: l.qty })), gov, gift: wrap }, settings);
 
-/** Products, discount, delivery, gift, total. The same rows in both steps. */
-export function sumRows(q, gov) {
-  const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
-  const place = gov ? ` (${esc(govName(gov))})` : '', soft = text => `<span class="soft-value">${text}</span>`;
-  const delivery = q.free ? t('free_done') : q.delivery !== null ? formatPrice(q.delivery) : soft(settings.delivery_fees && !gov ? t('delivery_choose') : t('delivery_ask'));
-  return row(t('sum_products'), formatPrice(q.products))
-    + (q.discount ? row(t('sum_discount'), formatPrice(q.discount), 'sum-off') : '')
-    + row(t('sum_delivery') + place, delivery)
-    + (q.gift ? row(t('sum_gift'), formatPrice(q.gift)) : '')
-    + row(t(q.delivery === null ? 'sum_total_without' : 'sum_total'), formatPrice(q.total), 'sum-total');
-}
-const sums = () => `<dl class="sum">${sumRows(sum(), chosenGov())}</dl>`;
+/** The same rows in both steps. */
+const sums = (gov = chosenGov()) => `<dl class="sum">${sumRows(sum(gov), gov, t(settings.delivery_fees && !gov ? 'delivery_choose' : 'delivery_ask'))}</dl>`;
 
 /* ---------- WhatsApp order message (always Arabic) ---------- */
 const arPrice = n => `${Number(n).toLocaleString('en-US')} د.ع`;
@@ -97,7 +87,11 @@ function orderNumber(now = new Date()) {
   return `QS-${date}-${String(Math.floor(Math.random() * 10000)).padStart(4, '0')}`;
 }
 
-export function orderMessage(number, customer, q) {
+/** The address of the order's own page. Nobody can guess it. */
+const newToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => '23456789abcdefghjkmnpqrstuvwxyz'[n % 31]).join('');
+
+/** link must stay the first link in the text: WhatsApp shows the photo behind the first one. */
+export function orderMessage(number, customer, q, link = '') {
   const items = lines.map(l => {
     const p = find(l.code), category = categories.find(c => c.slug === p?.category), size = l.option || p?.size;
     return [
@@ -110,13 +104,14 @@ export function orderMessage(number, customer, q) {
   });
   return [
     `طلب جديد من موقع QStore\nرقم الطلب: ${number}`,
+    ...(link ? [`صور الطلب وحالته: ${link}`] : []),
     ...items,
     [`مجموع المنتجات: ${arPrice(q.products)}`,
       q.discount && `الخصم: ${arPrice(q.discount)}`,
       q.free ? `التوصيل (${customer.gov}): علينا` : q.delivery === null ? 'التوصيل: نأكده وياك' : `التوصيل (${customer.gov}): ${arPrice(q.delivery)}`,
       q.gift && `تغليف الهدية: ${arPrice(q.gift)}`,
       `${q.delivery === null ? 'المجموع بدون التوصيل' : 'المجموع الكلي'}: ${arPrice(q.total)}`].filter(Boolean).join('\n'),
-    [`الاسم: ${customer.name}`, `الهاتف: ${customer.phone}`, `المحافظة: ${customer.gov}`, `العنوان: ${customer.area}`,
+    [`الاسم: ${customer.name}`, customer.social && `الحساب: ${/^https:/.test(customer.social) ? customer.social : LRM + customer.social + LRM}`, `الهاتف: ${customer.phone}`, `المحافظة: ${customer.gov}`, `العنوان: ${customer.area}`,
       gift.on && `هدية: نعم${gift.hidePrice ? '، بدون سعر داخل العلبة' : ''}`,
       gift.on && oneLine(gift.note) && `رسالة البطاقة: ${oneLine(gift.note)}`,
       `ملاحظات: ${oneLine(customer.notes) || '-'}`,
@@ -193,6 +188,7 @@ function showDelivery(changes = []) {
     ${field('phone', t('f_phone'), `<input ${attrs('phone')} type="tel" autocomplete="tel" maxlength="24" required placeholder="07XXXXXXXXX" value="${esc(c.phone)}">`)}
     ${field('gov', t('f_gov'), `<select ${attrs('gov')} required><option value="">${t('f_gov_ph')}</option>${govOptions(gov)}</select>`)}
     ${field('area', t('f_area'), `<input ${attrs('area')} autocomplete="street-address" maxlength="200" required value="${esc(c.area)}">`)}
+    ${settings.social_on === true ? field('social', `${t('f_social')} <small>(${t('optional')})</small>`, `<input ${attrs('social')} dir="auto" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="300" value="${esc(c.social)}"><p class="note">${t('social_hint')}</p>`) : ''}
     ${field('notes', `${t('f_notes')} <small>(${t('optional')})</small>`, `<textarea ${attrs('notes')} maxlength="500">${esc(notes)}</textarea>`)}
     ${settings.gift_on === false ? '' : `<div class="gift-box"><label class="tick"><input type="checkbox" name="gift"${gift.on ? ' checked' : ''}><span>${t('is_gift')}${wrap}</span></label>
       <div data-gift${gift.on ? '' : ' hidden'}><div class="field"><label for="f-card">${t('gift_note')}</label><textarea id="f-card" name="card" maxlength="150">${esc(gift.note)}</textarea></div>
@@ -203,7 +199,7 @@ function showDelivery(changes = []) {
 
 function formValues() {
   const f = drawer.querySelector('form').elements;
-  return { name: oneLine(f.name.value), phone: cleanPhone(f.phone.value), gov: f.gov.value, area: oneLine(f.area.value), notes: f.notes.value };
+  return { name: oneLine(f.name.value), phone: cleanPhone(f.phone.value), gov: f.gov.value, area: oneLine(f.area.value), ...(f.social && { social: oneLine(f.social.value) }), notes: f.notes.value };
 }
 
 function saveForm() {
@@ -211,7 +207,7 @@ function saveForm() {
   notes = n;
   if (f.gift) gift = { on: f.gift.checked, note: f.card.value, hidePrice: f.hide.checked };
   chooseGov(gov);
-  local.set(CUSTOMER_KEY, customer);
+  local.set(CUSTOMER_KEY, { ...local.get(CUSTOMER_KEY, {}), ...customer }); // the account stays, also while its box is switched off
 }
 
 /** Shows messages under wrong fields. Returns true when everything is fine. */
@@ -228,13 +224,15 @@ function validate(v) {
 }
 
 /** Puts the order in our Sheet even if the customer never presses send in WhatsApp. Never waits for the answer. */
-function saveOrder(number, customer, q) {
+function saveOrder({ number, token }, customer, q) {
   const order = {
     order_no: number, name: customer.name, phone: customer.phone, gov: customer.gov, area: customer.area, notes: oneLine(customer.notes),
     gift: gift.on, gift_note: gift.on ? [oneLine(gift.note), gift.hidePrice ? '' : '(السعر مسموح داخل العلبة)'].filter(Boolean).join(' ') : '',
     items: lines.map(l => `${l.name_ar}${l.option ? ` (${l.option})` : ''} × ${l.qty} = ${arPrice(l.price * l.qty)}`).join('\n'),
     codes: lines.map(l => `${l.code}x${l.qty}`).join(', '), pieces: count(),
     products_total: q.products, discount: q.discount, delivery: q.delivery ?? '', gift_fee: q.gift, total: q.total, lang: getLang(), visitor: visitorId(), ...source(),
+    // for the order's own page: what to pack, with its photo
+    ...(token && { token, social: customer.social || '', lines: lines.map(l => { const p = find(l.code); return { c: l.code, n: l.name_ar, s: l.option || p.size || '', q: l.qty, u: l.price, p: p.photos?.[0] || '' }; }) }),
   };
   try { navigator.sendBeacon('/api/order', JSON.stringify(order)); } catch { /* WhatsApp still opens */ }
 }
@@ -244,6 +242,7 @@ function send() {
   const customer = formValues();
   saveForm();
   if (!validate(customer)) return;
+  customer.social = cleanSocial(customer.social);
   const changes = recheck();
   if (changes.length) { // let the customer see the change before sending
     if (lines.length) showDelivery(changes); else showProducts(changes);
@@ -251,18 +250,18 @@ function send() {
     return;
   }
   const q = sum(customer.gov), text = orderMessage('', customer, q);
-  if (text !== sent.text) sent = { text, number: orderNumber() }; // sent again without a change: still the same order
-  const { number } = sent;
-  orderText = orderMessage(number, customer, q);
+  if (text !== sent.text) sent = { text, number: orderNumber(), token: script >= 2 ? newToken() : '' }; // sent again without a change: still the same order
+  const { number, token } = sent, page = token && orderUrl(token, lines[0].code);
+  orderText = orderMessage(number, customer, q, page);
   const url = waUrl(orderText);
-  saveOrder(number, customer, q);
+  saveOrder(sent, customer, q);
   if (url) window.open(url, '_blank', 'noopener');
   pixel('Lead', { content_ids: lines.map(l => l.code), currency: 'IQD', value: q.products - q.discount });
   setView(`<div class="done">${url ? emptyState(t('order_ready'), '', true) : cantOpen()}<p class="num">${t('order_no')}: <b><bdi>${number}</bdi></b></p><p>${t('thanks')}</p>
       ${url ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${t('wa_not_open')}</a><details class="more-fields"><summary>${t('wa_problem')}</summary>${cantOpen()}</details>` : ''}
       <div class="soft"><h3>${t('done_next')}</h3>${stepList([t('done_1'), t('done_2'), t(settings.parcel_check === 'all' ? 'done_3_check' : 'done_3')])}</div>
       <p>${t('done_share')}</p></div>`,
-  `${pill(t('empty_cart'), { kind: 'secondary', attrs: 'data-empty' })}<p class="more"><button type="button" class="link-btn" data-step1>${t('back_cart')}</button></p>`);
+  `${page ? pill(t('follow_order'), { href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${pill(t('empty_cart'), { kind: 'secondary', attrs: 'data-empty' })}<p class="more"><button type="button" class="link-btn" data-step1>${t('back_cart')}</button></p>`);
   toTop();
 }
 
@@ -273,7 +272,7 @@ const cantOpen = () => `<div class="notice"><p>${phoneText(shopPhone() ? t('err_
 
 /** Fetches the newest catalog in the background while the customer fills the form. */
 async function refresh() {
-  try { const fresh = await loadCatalog({ network: true }); ({ categories, settings } = fresh); products = fresh.all; } catch { /* keep what we have */ }
+  try { const fresh = await loadCatalog({ network: true }); ({ categories, settings, script = 0 } = fresh); products = fresh.all; } catch { /* keep what we have */ }
 }
 
 function toDelivery() {
@@ -323,7 +322,7 @@ export function openCart({ delivery = false } = {}) {
 }
 
 /* ---------- Wiring ---------- */
-document.addEventListener('qs:catalog', e => { ({ categories, settings } = e.detail); products = e.detail.all; loadLines(); });
+document.addEventListener('qs:catalog', e => { ({ categories, settings, script = 0 } = e.detail); products = e.detail.all; loadLines(); });
 document.addEventListener('qs:cart', () => openCart());
 document.addEventListener('click', e => {
   const add = e.target.closest('[data-add]');
