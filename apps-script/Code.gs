@@ -231,7 +231,7 @@ function setup() {
   Logger.log('Setup finished.');
   Logger.log('ORDER_KEY (paste it only where the steps say): ' + props.getProperty('ORDER_KEY'));
   Logger.log(props.getProperty('ADMIN_PASSWORD')
-    ? 'ADMIN_PASSWORD is set. Next: Deploy > New deployment.'
+    ? 'ADMIN_PASSWORD is set. Next: Deploy > Manage deployments > pencil > New version (first time only: New deployment).'
     : 'NEXT STEP: Project Settings (gear) > Script properties > add ADMIN_PASSWORD.');
 }
 
