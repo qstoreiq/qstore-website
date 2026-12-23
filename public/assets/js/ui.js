@@ -242,7 +242,7 @@ function renderFooter() {
   el.innerHTML = `<svg class="wave" aria-hidden="true"><defs><pattern id="wave" width="56" height="22" patternUnits="userSpaceOnUse"><path d="M0 22V13Q14 1 28 13T56 13V22Z" fill="currentColor"/></pattern></defs><rect width="100%" height="22" fill="url(#wave)"/></svg>
   <div class="footer-in"><div class="wrap footer-grid">
     <div><a class="footer-logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="171" height="216" loading="lazy"></a><p class="slogan">${t('story_title')}</p></div>
-    <div><h3>${t('a_categories')}</h3><ul class="footer-two">${categoryLinks()}</ul></div>
+    <div><h3>${t('categories')}</h3><ul class="footer-two">${categoryLinks()}</ul></div>
     <div><h3>QStore</h3><ul>${pageLinks()}</ul></div>
     <div class="footer-contact">${contactBlock()}</div></div>
     <p class="wrap copyright"><bdi dir="ltr">© 2026 QStore</bdi></p></div>`;

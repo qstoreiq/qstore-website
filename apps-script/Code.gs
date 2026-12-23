@@ -321,14 +321,16 @@ function respond_(work) {
     out = typeof result === 'string' ? result : JSON.stringify(Object.assign({ ok: true }, result));
   } catch (err) {
     if (!err.api) console.error(err);
-    out = JSON.stringify({ ok: false, error: err.api || 'server', message_ar: err.api ? err.message : 'صار خلل بالسيرفر، جرّب مرة ثانية' });
+    out = JSON.stringify({ ok: false, error: err.api || 'server', message_ar: err.api ? err.message : 'صار خلل بالسيرفر، جرّب مرة ثانية', field: err.field });
   }
   return ContentService.createTextOutput(out).setMimeType(ContentService.MimeType.JSON);
 }
 
-function apiError_(code, messageAr) {
+/** field = the setting or input the message is about, so the admin can show it in the right place. */
+function apiError_(code, messageAr, field) {
   const err = new Error(messageAr);
   err.api = code;
+  err.field = field;
   return err;
 }
 
@@ -561,13 +563,12 @@ function checkToken_(token) {
 /* ==================== Admin actions ==================== */
 
 function adminList_(body) {
+  const orders = readTable_('Orders').rows.map(r => plain_('Orders', r)), latest = { orders: orders.slice(-ORDERS_SHOWN).reverse(), numbers: numbers_(orders) };
+  if (body.only === 'orders') return latest;
   const products = readTable_('Products').rows.map(product_).filter(p => body.includeArchived || p.status !== 'archived').sort(byOrder_);
-  const orders = readTable_('Orders').rows.map(r => plain_('Orders', r));
-  return {
-    products: products, categories: sortedCategories_(), settings: settings_(),
-    reviews: readTable_('Reviews').rows.map(review_),
-    orders: orders.slice(-ORDERS_SHOWN).reverse(), numbers: numbers_(orders),
-  };
+  return Object.assign(latest, {
+    products: products, categories: sortedCategories_(), settings: settings_(), reviews: readTable_('Reviews').rows.map(review_),
+  });
 }
 
 /** This week beside last week (weeks of 7 days, ending now). Money counts orders that were not returned or cancelled. */
@@ -585,7 +586,7 @@ function numbers_(orders) {
     return {
       orders: list.length, value: value, average: kept.length ? Math.round(value / kept.length) : 0,
       delivered: list.filter(o => o.status === 'delivered').length, returned: list.filter(o => o.status === 'returned').length,
-      products: Object.keys(pieces).map(k => [k, pieces[k]]).sort((a, b) => b[1] - a[1]).slice(0, 10),
+      products: Object.keys(pieces).map(k => [k, pieces[k]]).sort((a, b) => b[1] - a[1]),
       govs: count(list, o => o.gov), sources: count(list, o => o.source || 'direct'),
     };
   };
@@ -652,7 +653,7 @@ function uploadPhoto_(body) {
 function cleanProduct_(input, creating) {
   const p = {};
   HEADERS.Products.forEach(h => { if (h in input && ['code', 'created_at', 'updated_at'].indexOf(h) < 0) p[h] = input[h]; });
-  if (creating || 'name_ar' in p) { if (!String(p.name_ar || '').trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي'); }
+  if (creating || 'name_ar' in p) { if (!String(p.name_ar || '').trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي', 'name_ar'); }
   if (creating || 'price_iqd' in p) {
     const price = number_(p.price_iqd);
     if (!(price > 0) || price % 1) throw apiError_('bad_price', 'السعر لازم يكون رقم صحيح');
@@ -686,7 +687,7 @@ function nextNumber_(rows, prefix) {
 const makeCode_ = (prefix, n) => prefix + '-' + String(n).padStart(3, '0');
 
 function prefixOf_(category) {
-  if (!/^[A-Z]{3}$/.test(category.prefix)) throw apiError_('bad_prefix', 'القسم يحتاج بداية كود من 3 حروف إنكليزية');
+  if (!/^[A-Z]{3}$/.test(category.prefix)) throw apiError_('bad_prefix', 'القسم يحتاج بداية كود من 3 حروف إنكليزية', 'prefix');
   return category.prefix;
 }
 
@@ -712,17 +713,22 @@ const WRITES = {
     return { product: getProduct_(fresh) };
   },
 
-  /** One code, or many with codes[]. */
+  /** One code, or many with codes[]: in_stock, status, featured, size, and add_tags (keeps the tags that are there). */
   setFlags(body) {
     const changes = { updated_at: now_() };
-    if ('in_stock' in body) changes.in_stock = body.in_stock === true;
+    ['in_stock', 'featured'].forEach(h => { if (h in body) changes[h] = body[h] === true; });
+    if ('size' in body) changes.size = body.size;
     if ('status' in body) {
       if (CHOICES.status.indexOf(body.status) < 0) throw apiError_('bad_value', 'قيمة غلط: status');
       changes.status = body.status;
     }
     const t = readTable_('Products'), codes = body.codes || [body.code];
-    codes.map(code => findRow_(t, 'code', code)).forEach(row => updateRow_(t, row._row, changes));
-    return { codes: codes };
+    codes.map(code => findRow_(t, 'code', code)).forEach(row => {
+      const tags = split_(row.tags), fresh = split_(body.add_tags || '').filter(x => tags.indexOf(x) < 0);
+      updateRow_(t, row._row, Object.assign({}, changes, fresh.length ? { tags: tags.concat(fresh) } : {}));
+    });
+    if (!body.codes) return { codes: codes };
+    return { codes: codes, products: readTable_('Products').rows.filter(r => codes.indexOf(r.code) >= 0).map(product_) };
   },
 
   archiveProduct(body) {
@@ -739,7 +745,7 @@ const WRITES = {
       let n = nextNumber_(readTable_('Products').rows, prefix);
       const list = ids.map(id => {
         const code = makeCode_(prefix, n++);
-        return { code: code, category: category.slug, name_ar: category.name_ar + ' ' + code, price_iqd: body.price_iqd, options: body.options || [],
+        return { code: code, category: category.slug, name_ar: category.name_ar + ' ' + code, price_iqd: body.price_iqd, options: body.options || [], tags: body.tags || [], size: body.size || '',
           in_stock: true, status: body.publish === true ? 'active' : 'hidden', photos: [id], created_at: now_(), updated_at: now_() };
       });
       cleanProduct_(list[0], true);
@@ -754,21 +760,21 @@ const WRITES = {
   saveCategory(body) {
     const input = body.category || {}, c = {};
     HEADERS.Categories.forEach(h => { if (h in input && h !== 'slug') c[h] = input[h]; });
-    if ('name_ar' in c && !String(c.name_ar).trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي');
+    if ('name_ar' in c && !String(c.name_ar).trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي', 'name_ar');
     if (c.color && CHOICES.color.indexOf(c.color) < 0) throw apiError_('bad_value', 'قيمة غلط: color');
     if (c.difficulty && CHOICES.difficulty.indexOf(c.difficulty) < 0) throw apiError_('bad_value', 'قيمة غلط: difficulty');
     const t = readTable_('Categories'), creating = body.create === true, slug = String(input.slug || '').trim().toLowerCase();
     if (creating) {
-      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 40) throw apiError_('bad_slug', 'رابط القسم: حروف إنكليزية وأرقام وشارطة، مثل wood-toys');
-      if (!String(c.name_ar || '').trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي');
-      if (t.rows.some(r => r.slug === slug)) throw apiError_('bad_slug', 'هذا الرابط مستخدم بقسم ثاني');
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 40) throw apiError_('bad_slug', 'رابط القسم: حروف إنكليزية وأرقام وشارطة، مثل wood-toys', 'slug');
+      if (!String(c.name_ar || '').trim()) throw apiError_('bad_name', 'اكتب الاسم بالعربي', 'name_ar');
+      if (t.rows.some(r => r.slug === slug)) throw apiError_('bad_slug', 'هذا الرابط مستخدم بقسم ثاني', 'slug');
       c.prefix = c.prefix || '';
     }
     const row = creating ? null : findRow_(t, 'slug', input.slug);
     if ('prefix' in c) {
       c.prefix = String(c.prefix).trim().toUpperCase();
       prefixOf_(c);
-      if (t.rows.some(r => r.slug !== slug && String(r.prefix).trim() === c.prefix)) throw apiError_('bad_prefix', 'بداية الكود مستخدمة بقسم ثاني');
+      if (t.rows.some(r => r.slug !== slug && String(r.prefix).trim() === c.prefix)) throw apiError_('bad_prefix', 'بداية الكود مستخدمة بقسم ثاني', 'prefix');
     }
     if (creating) appendRows_('Categories', [Object.assign({ color: 'lilac', visible: false, sort: t.rows.length + 1 }, c, { slug: slug })]);
     else updateRow_(t, row._row, c);
@@ -785,13 +791,13 @@ const WRITES = {
     const input = Object.assign({}, body.settings);
     if (input.whatsapp_number) {
       input.whatsapp_number = String(input.whatsapp_number).replace(/\D/g, '');
-      if (!/^9647\d{9}$/.test(input.whatsapp_number)) throw apiError_('bad_whatsapp', 'رقم الواتساب لازم يكون بصيغة 9647XXXXXXXXX');
+      if (!/^9647\d{9}$/.test(input.whatsapp_number)) throw apiError_('bad_whatsapp', 'رقم الواتساب لازم يكون بصيغة 9647XXXXXXXXX', 'whatsapp_number');
     }
     Object.keys(input).forEach(k => { input[k] = checkSetting_(k, input[k]); });
     if (input.offer_type || input.offer_value) {
       const now = settings_(), type = 'offer_type' in input ? input.offer_type : now.offer_type, value = String('offer_value' in input ? input.offer_value : now.offer_value || '');
       const ok = { percent: /^\d{1,2}$/, tiers: /^\d+=\d+(; \d+=\d+)*$/, third_free: /^\d{0,2}$/ }[type];
-      if (type && !ok.test(value)) throw apiError_('bad_offer', { percent: 'قيمة العرض: نسبة مثل 20', tiers: 'قيمة العرض: مثل 3=3000; 4=6000', third_free: 'قيمة العرض: فارغة، أو 1 لقطعة وحدة بالطلب' }[type]);
+      if (type && !ok.test(value)) throw apiError_('bad_offer', { percent: 'قيمة العرض: نسبة مثل 20', tiers: 'قيمة العرض: مثل 3=3000; 4=6000', third_free: 'قيمة العرض: فارغة، أو 1 لقطعة وحدة بالطلب' }[type], 'offer_value');
     }
     const t = readTable_('Settings'), known = SEED_SETTINGS.map(s => s[0]), add = [];
     Object.keys(input).filter(k => known.indexOf(k) >= 0).forEach(key => {
@@ -843,7 +849,7 @@ function checkSetting_(key, value) {
   if (typeof value === 'boolean') return value;
   const v = String(value == null ? '' : value).trim().replace(/[٠-٩]/g, d => String(d.charCodeAt(0) & 15)).replace(/؛/g, ';');
   if (!v) return '';
-  const no = msg => { throw apiError_('bad_setting', msg); };
+  const no = msg => { throw apiError_('bad_setting', msg, key); };
   const pairs = (test, example) => v.split(/[;\n]/).map(x => x.trim()).filter(String).map(part => {
     const at = part.indexOf('='), name = part.slice(0, at).trim(), val = part.slice(at + 1).replace(/[,\s]/g, '');
     if (at < 1 || !test(name, val)) no('الصيغة غلط. مثال صحيح: ' + example);

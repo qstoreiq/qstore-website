@@ -1,12 +1,17 @@
-// Owner admin: products, add/edit, bulk add, categories, settings.
+// Owner admin: products, add/edit, bulk add, orders, numbers, categories, customers' photos, settings.
 import { APPS_SCRIPT_URL, SITE_URL } from './config.js';
-import { t, pick, getLang, setLang, formatPrice } from './i18n.js';
-import { img, imgAttrs, drawing, searchProducts, newestFirst, westernDigits, esc } from './data.js';
-import { icon, toast, copyText, pill, emptyState, skeletonCards, LOGO } from './ui.js';
-import { byPlace } from './pricing.js';
+import { t, pick, getLang, setLang, formatPrice, GOVERNORATES } from './i18n.js';
+import './admin-text.js';
+import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc } from './data.js';
+import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, sizeText, LOGO } from './ui.js';
+import { byPlace, list } from './pricing.js';
+import { govName } from './content.js';
 
 const main = document.getElementById('main');
 const COLORS = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'];
+const SUBJECTS = ['ورد', 'مناظر', 'حيوانات', 'أشخاص', 'كرتون', 'فن عالمي', 'ديكور'];
+const PHOTO_TAGS = ['final', 'box', 'size', 'close'];
+const STATUS = ['new', 'confirmed', 'shipped', 'delivered', 'returned', 'cancelled'];
 const TOKEN_KEY = 'qs_admin_token', LAST_CATEGORY = 'qs_admin_category';
 const store = {
   get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -15,7 +20,7 @@ const store = {
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const digits = v => westernDigits(v).replace(/\D/g, '');
 
-let db = null; // {products, categories, settings}
+let db = null; // {products, categories, settings, reviews, orders, numbers}
 const categoryBySlug = slug => db.categories.find(c => c.slug === slug);
 
 /* ==================== Talking to Apps Script ==================== */
@@ -32,13 +37,14 @@ async function post(body) {
     });
     data = await res.json();
   } catch { throw new Error(t('a_offline')); } finally { clearTimeout(timer); }
-  if (!data.ok) throw Object.assign(new Error(getLang() === 'ar' && data.message_ar ? data.message_ar : ERRORS_EN[data.error] || data.message_ar), { code: data.error });
+  if (!data.ok) throw Object.assign(new Error(getLang() === 'ar' && data.message_ar ? data.message_ar : ERRORS_EN[data.error] || data.message_ar), { code: data.error, field: data.field });
   return data;
 }
 const ERRORS_EN = {
   wrong_password: 'Wrong password', not_ready: 'Setup is not finished: run setup and add ADMIN_PASSWORD', busy: 'The Sheet is busy. Try again in a few seconds',
   bad_price: 'The price must be a whole number', bad_name: 'Enter the Arabic name', bad_category: 'Choose a category', bad_photo: 'This photo type is not supported',
   bad_whatsapp: 'The WhatsApp number must look like 9647XXXXXXXXX', bad_prefix: 'The code prefix must be 3 English letters no other category uses',
+  bad_setting: 'Wrong format. Follow the example', bad_offer: 'Wrong format. Follow the example', bad_slug: 'Small English letters, numbers and dashes, not used by another category',
   server: 'Something went wrong on the server. Try again',
 };
 
@@ -72,7 +78,7 @@ function askPassword(message = '') {
     d.className = 'login';
     d.innerHTML = `<form><img src="${LOGO}" alt="QStore" width="285" height="360"><h1 class="title">${t('a_title')}</h1>
       <div class="field"><label for="pw">${t('a_password')}</label><input id="pw" type="password" autocomplete="current-password" required><p class="note">${t('a_login_hint')}</p><p class="field-error" role="alert">${esc(message)}</p></div>
-      <button class="pill pill-primary pill-wide"><span>${t('a_login')}</span><span class="pill-chip">${icon('arrow', 'flip')}</span></button></form>`;
+      <button class="pill pill-primary pill-wide">${t('a_login')}</button></form>`;
     document.body.append(d);
     d.addEventListener('cancel', e => e.preventDefault());
     d.querySelector('form').addEventListener('submit', async e => {
@@ -96,26 +102,84 @@ function askPassword(message = '') {
 
 /* ==================== Photos ==================== */
 
-/** Phone photo → at most 1600px, WebP (or JPEG on Safari, which can't write WebP). */
-async function shrink(file) {
+const WHOLE = { x: 0, y: 0, w: 1, h: 1 };
+
+/** Phone photo → its cropped part, at most `max` px, WebP (or JPEG on Safari, which can't write WebP). */
+async function shrink({ file, crop }, max = 1600) {
   const url = URL.createObjectURL(file), image = new Image();
   try {
     image.src = url;
     await image.decode();
-    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+    const part = crop || WHOLE, w = image.naturalWidth * part.w, h = image.naturalHeight * part.h, scale = Math.min(1, max / Math.max(w, h));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(image.naturalWidth * scale);
-    canvas.height = Math.round(image.naturalHeight * scale);
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
     const c = canvas.getContext('2d');
     c.fillStyle = '#fff'; // JPEG has no transparency
     c.fillRect(0, 0, canvas.width, canvas.height);
-    c.drawImage(image, 0, 0, canvas.width, canvas.height);
+    c.drawImage(image, image.naturalWidth * part.x, image.naturalHeight * part.y, w, h, 0, 0, canvas.width, canvas.height);
     const save = type => new Promise(r => canvas.toBlob(r, type, 0.82));
     let blob = await save('image/webp');
     if (blob?.type !== 'image/webp') blob = await save('image/jpeg');
     canvas.width = canvas.height = 0; // frees memory on iPhone
     return blob;
   } finally { URL.revokeObjectURL(url); }
+}
+
+/** A small picture to show before upload. Sixty full-size photos would fill an iPhone's memory. */
+async function preview(p) {
+  const blob = await shrink(p, 500);
+  if (p.url) URL.revokeObjectURL(p.url);
+  p.url = URL.createObjectURL(blob);
+}
+async function addFiles(files, photos, paint) {
+  const fresh = [...files].map(file => ({ file }));
+  photos.push(...fresh);
+  paint();
+  for (const p of fresh) { try { await preview(p); } catch { p.failed = true; } paint(); }
+}
+
+/** Crop screen. The original stays, so a photo can be cropped again. → true when it changed. */
+function cropPhoto(p) {
+  const r = { ...(p.crop || WHOLE) }, url = URL.createObjectURL(p.file), d = document.createElement('dialog');
+  d.className = 'cropper';
+  d.setAttribute('aria-label', t('a_crop_title'));
+  d.innerHTML = `<div class="crop-stage"><div class="crop-box" dir="ltr"><img src="${url}" alt="" draggable="false"><div class="crop-rect">${['nw', 'ne', 'sw', 'se'].map(c => `<i data-corner="${c}"></i>`).join('')}</div></div></div>
+    <div class="crop-tools"><p>${t('a_crop_hint')}</p>${pill(t('a_done'), { attrs: 'data-done', cls: 'pill-wide' })}<div class="row"><button type="button" class="link-btn" data-full>${t('a_crop_full')}</button><button type="button" class="link-btn" data-cancel>${t('a_cancel')}</button></div></div>`;
+  const rect = d.querySelector('.crop-rect'), clamp = (v, low, high) => Math.min(high, Math.max(low, v)), LEAST = .1;
+  const paint = () => { rect.style.inset = [r.y, 1 - r.x - r.w, 1 - r.y - r.h, r.x].map(v => `${v * 100}%`).join(' '); };
+  rect.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    rect.setPointerCapture(e.pointerId);
+    const box = d.querySelector('img').getBoundingClientRect(), from = { ...r }, corner = e.target.dataset.corner || '', end = { x: from.x + from.w, y: from.y + from.h };
+    const move = ev => {
+      const dx = (ev.clientX - e.clientX) / box.width, dy = (ev.clientY - e.clientY) / box.height;
+      if (!corner) { r.x = clamp(from.x + dx, 0, 1 - r.w); r.y = clamp(from.y + dy, 0, 1 - r.h); return paint(); }
+      if (corner.includes('w')) { r.x = clamp(from.x + dx, 0, end.x - LEAST); r.w = end.x - r.x; } else r.w = clamp(from.w + dx, LEAST, 1 - from.x);
+      if (corner.includes('n')) { r.y = clamp(from.y + dy, 0, end.y - LEAST); r.h = end.y - r.y; } else r.h = clamp(from.h + dy, LEAST, 1 - from.y);
+      paint();
+    };
+    const stop = () => { rect.removeEventListener('pointermove', move); rect.removeEventListener('pointerup', stop); rect.removeEventListener('pointercancel', stop); };
+    rect.addEventListener('pointermove', move);
+    rect.addEventListener('pointerup', stop);
+    rect.addEventListener('pointercancel', stop);
+  });
+  document.body.append(d);
+  d.showModal();
+  paint();
+  return new Promise(done => {
+    const close = changed => { d.close(); d.remove(); URL.revokeObjectURL(url); done(changed); };
+    d.addEventListener('cancel', e => { e.preventDefault(); close(false); });
+    d.addEventListener('click', async e => {
+      if (e.target.closest('[data-full]')) { Object.assign(r, WHOLE); paint(); }
+      else if (e.target.closest('[data-cancel]')) close(false);
+      else if (e.target.closest('[data-done]')) {
+        p.crop = r.w > .995 && r.h > .995 ? null : r;
+        try { await preview(p); } catch { p.failed = true; }
+        close(true);
+      }
+    });
+  });
 }
 
 const toBase64 = blob => new Promise((done, fail) => {
@@ -125,9 +189,9 @@ const toBase64 = blob => new Promise((done, fail) => {
   r.readAsDataURL(blob);
 });
 
-async function uploadPhoto(file) {
+async function uploadPhoto(p) {
   let blob;
-  try { blob = await shrink(file); } catch { throw new Error(t('a_upload_failed')); }
+  try { blob = await shrink(p); } catch { throw new Error(t('a_upload_failed')); }
   const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
   const { id } = await api('uploadPhoto', { filename: `qstore-${newId()}.${ext}`, mimeType: blob.type, base64: await toBase64(blob) });
   return id;
@@ -140,13 +204,21 @@ const thumb = (photo, slug) => (photo ? imgAttrs(photo, [400], '46vw')
 
 let ids = 0;
 const uid = name => `f${++ids}-${name}`; // several forms live on this page at once
-const field = (name, label, control, id = name) => `<div class="field"><label for="${id}">${label}</label>${control}<p class="field-error" data-error="${name}" hidden></p></div>`;
-const input = (name, label, value, extra = '', id = uid(name)) => field(name, label, `<input id="${id}" data-f="${name}" value="${esc(value)}" ${extra}>`, id);
+const field = (name, label, control, id = name, hint = '') => `<div class="field"><label for="${id}">${label}</label>${control}<p class="field-error" data-error="${name}" hidden></p>${hint ? `<p class="note">${hint}</p>` : ''}</div>`;
+const input = (name, label, value, extra = '', id = uid(name), hint = '') => field(name, label, `<input id="${id}" data-f="${name}" value="${esc(value)}" ${extra}>`, id, hint);
 const area = (name, label, value, id = uid(name)) => field(name, label, `<textarea id="${id}" data-f="${name}">${esc(value)}</textarea>`, id);
+/** A list, one item per line. The Sheet keeps it as "a | b". */
+const lines = (name, label, value, example = '', id = uid(name)) => field(name, `${label} <small>(${t('a_one_per_line')})</small>`,
+  `<textarea id="${id}" data-f="${name}" data-lines placeholder="${esc(example)}">${esc(items(value).join('\n'))}</textarea>`, id);
+/** Several choices from a short list, kept as "a, b". */
+const chooser = (name, label, value, options, hint = '') => `<fieldset class="choose"><legend>${label}</legend><div class="wrap-chips">${options.map(([v, text]) =>
+  `<button type="button" class="chip" data-choose="${name}" value="${esc(v)}" aria-pressed="${list(value).includes(v)}">${esc(text)}</button>`).join('')}</div><p class="field-error" data-error="${name}" hidden></p>${hint ? `<p class="note">${hint}</p>` : ''}</fieldset>`;
+const tagField = (value, label = t('a_tags')) => `${input('tags', label, value, 'dir="auto"')}<div class="wrap-chips subjects">${SUBJECTS.map(x =>
+  `<button type="button" class="chip" data-subject="${x}" aria-pressed="${list(value).includes(x)}">${x}</button>`).join('')}</div>`;
 const select = (name, label, value, options, id = uid(name)) => field(name, label,
   `<select id="${id}" data-f="${name}">${options.map(([v, text]) => `<option value="${esc(v)}"${v === (value || '') ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>`, id);
 const toggle = (name, label, on) => `<label class="switch"><input type="checkbox" role="switch" data-f="${name}"${on ? ' checked' : ''}><i></i><span>${label}</span></label>`;
-const saveBar = label => `<div class="save-bar"><p class="save-error" role="alert"></p><button type="button" class="pill pill-primary pill-wide" data-save><span>${label}</span><span class="pill-chip">${icon('check')}</span></button></div>`;
+const saveBar = label => `<div class="save-bar"><p class="save-error" role="alert"></p><button type="button" class="pill pill-primary pill-wide" data-save><span>${label}</span></button></div>`;
 const categoryOptions = () => db.categories.map(c => [c.slug, pick(c, 'name')]);
 const productLink = code => `<a class="text-link" href="/p/${encodeURIComponent(code)}?fresh=1" target="_blank" rel="noopener">${t('a_view_site')}${icon('arrow', 'flip')}</a>`;
 
@@ -166,33 +238,79 @@ function productReply(p) {
 const categoryReply = c => `هلا بيك. كل الأشكال والأسعار هنا: ${SITE_URL}/c/${encodeURIComponent(c.slug)}?utm_source=reply`;
 const copyReply = text => copyText(text, t('a_reply_copied'));
 
-/** Keeps `draft` equal to what is typed, so redrawing never loses text. */
+/** Keeps `draft` equal to what is typed or tapped, so redrawing never loses text. */
 function bind(root, draft, onChange = () => {}) {
+  const clean = name => { const error = root.querySelector(`[data-error="${name}"]`); if (error) error.hidden = true; onChange(name); };
   root.addEventListener('input', e => {
     const name = e.target.dataset.f;
     if (!name) return;
-    draft[name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
-    const error = root.querySelector(`[data-error="${name}"]`);
-    if (error) error.hidden = true;
-    onChange(name);
+    draft[name] = e.target.type === 'checkbox' ? e.target.checked : 'lines' in e.target.dataset ? items(e.target.value).join(' | ') : e.target.value;
+    if (name === 'tags') root.querySelectorAll('[data-subject]').forEach(b => b.setAttribute('aria-pressed', list(draft.tags).includes(b.dataset.subject)));
+    clean(name);
   });
+  root.addEventListener('click', e => {
+    const b = e.target.closest('[data-choose], [data-subject]');
+    if (!b) return;
+    const name = b.dataset.choose || 'tags', value = b.value || b.dataset.subject, now = list(draft[name]), on = !now.includes(value);
+    draft[name] = (on ? [...now, value] : now.filter(x => x !== value)).join(name === 'tags' ? '، ' : ', ');
+    b.setAttribute('aria-pressed', on);
+    if (name === 'tags') root.querySelector('[data-f="tags"]').value = draft.tags;
+    clean(name);
+  });
+}
+/** For views whose draft is replaced: bind() keeps working on the newest one. */
+const live = get => new Proxy({}, { get: (_, k) => get()[k], set: (_, k, v) => { get()[k] = v; return true; } });
+
+/** A box for one photo. draft[name] = the saved photo, fresh[name] = a new one waiting for upload. */
+function photoSlot(name, label, { draft, fresh }) {
+  const p = fresh[name], id = draft[name];
+  return `<div class="field slot" data-slot="${name}" data-label="${esc(label)}"><span>${label}</span>
+    ${p || id ? `<img src="${esc(p ? p.url : img(id, 400))}" ${p ? '' : `data-drive="${esc(id)}" data-w="400"`} alt="">` : ''}
+    <div class="slot-tools"><label class="back-pill">${icon('camera')}${t(p || id ? 'a_change_photo' : 'a_add_photo')}<input type="file" accept="image/*" class="sr-only"></label>
+      ${p ? `<button type="button" class="back-pill" data-slot-crop>${icon('crop')}${t('a_crop')}</button>` : ''}
+      ${p || id ? `<button type="button" class="link-btn" data-slot-remove>${t('a_remove_photo')}</button>` : ''}</div><p class="field-error" data-error="${name}" hidden></p></div>`;
+}
+function bindSlots(root, state, onChange = () => {}) {
+  const paint = slot => { slot.outerHTML = photoSlot(slot.dataset.slot, slot.dataset.label, state()); onChange(); };
+  root.addEventListener('change', async e => {
+    const slot = e.target.closest('[data-slot]'), p = { file: slot && e.target.files?.[0] };
+    if (!p.file) return;
+    try { await preview(p); } catch { toast(t('a_upload_failed'), 'close'); return; }
+    state().fresh[slot.dataset.slot] = p;
+    paint(slot);
+  });
+  root.addEventListener('click', async e => {
+    const slot = e.target.closest('[data-slot]'), { draft, fresh } = state(), name = slot?.dataset.slot;
+    if (e.target.closest('[data-slot-crop]')) { if (await cropPhoto(fresh[name])) paint(slot); }
+    else if (e.target.closest('[data-slot-remove]')) { if (fresh[name]) delete fresh[name]; else draft[name] = ''; paint(slot); }
+  });
+}
+async function uploadSlots({ draft, fresh }, label) {
+  const names = Object.keys(fresh);
+  for (const [i, name] of names.entries()) { label(t('a_uploading', { n: i + 1, total: names.length })); draft[name] = await uploadPhoto(fresh[name]); delete fresh[name]; }
+  label(t('a_saving'));
 }
 
 function showErrors(root, errors) {
   root.querySelectorAll('[data-error]').forEach(p => { p.textContent = errors[p.dataset.error] || ''; p.hidden = !errors[p.dataset.error]; });
   root.querySelector('.save-error').textContent = Object.keys(errors).length ? t('a_check_fields') : '';
-  root.querySelector('[data-error]:not([hidden])')?.scrollIntoView({ block: 'center' });
+  const first = root.querySelector('[data-error]:not([hidden])');
+  first?.closest('details')?.setAttribute('open', '');
+  first?.scrollIntoView({ block: 'center' });
   return !Object.keys(errors).length;
 }
 
 /** Disables the save button while `work` runs and shows any error next to it. */
 async function saving(root, work) {
-  const button = root.querySelector('[data-save]'), label = button.firstElementChild, text = label.textContent, error = root.querySelector('.save-error');
+  const button = root.querySelector('[data-save]'), label = button.querySelector('span'), text = label.textContent, error = root.querySelector('.save-error');
   if (button.disabled) return;
   button.disabled = true;
   error.textContent = '';
   label.textContent = t('a_saving');
-  try { await work(text2 => { label.textContent = text2; }); } catch (err) { error.textContent = err.message; } finally {
+  try { await work(text2 => { label.textContent = text2; }); } catch (err) {
+    if (err.field && root.querySelector(`[data-error="${err.field}"]`)) showErrors(root, { [err.field]: err.message }); // next to the field it is about
+    else error.textContent = err.message;
+  } finally {
     button.disabled = false;
     label.textContent = text;
   }
@@ -228,28 +346,45 @@ const blankDraft = () => ({
   name_ar: '', price_iqd: '', category: store.get(LAST_CATEGORY) || '', in_stock: true, featured: false, tags: '', options: [], photos: [],
   ...Object.fromEntries(TEXTS.map(k => [k, ''])),
 });
-const draftOf = p => ({ ...blankDraft(), ...p, tags: p.tags.join('، '), options: p.options.map(o => ({ ...o })), photos: p.photos.map(id => ({ id })) });
+const draftOf = p => ({ ...blankDraft(), ...p, tags: p.tags.join('، '), options: p.options.map(o => ({ ...o })), photos: p.photos.map((id, i) => ({ id, tag: p.photo_tags?.[i] || '' })) });
+
+/** Photos before and after upload. tags = the product form, where order and photo type matter. */
+const photoGrid = (photos, tags) => `<div class="photo-grid">${photos.map((p, i) => `<div class="photo${p.failed ? ' is-failed' : ''}">
+    ${p.url || p.id ? `<img src="${esc(p.url || img(p.id, 400))}" ${p.id && !p.url ? `data-drive="${esc(p.id)}" data-w="400"` : ''} alt="${t('photo_n', { n: i + 1 })}">` : '<span class="photo-wait"></span>'}
+    ${tags && !i ? `<b class="badge">${t('a_cover')}</b>` : ''}${p.busy ? '<span class="photo-busy"></span>' : ''}
+    ${tags ? `<select data-photo-tag="${i}" aria-label="${t('a_photo_tag')}">${[['', t('a_photo_tag')], ...PHOTO_TAGS.map(x => [x, t(`a_tag_${x}`)])].map(([v, text]) => `<option value="${v}"${v === (p.tag || (i ? '' : 'final')) ? ' selected' : ''}>${text}</option>`).join('')}</select>` : ''}
+    <div class="photo-tools">${tags ? `<button type="button" data-photo-move="-1" data-i="${i}" aria-label="${t('a_move_earlier')}"${i ? '' : ' disabled'}>${icon('arrow', 'flip back')}</button>
+      <button type="button" data-photo-move="1" data-i="${i}" aria-label="${t('a_move_later')}"${i < photos.length - 1 ? '' : ' disabled'}>${icon('arrow', 'flip')}</button>` : ''}
+      ${p.file ? `<button type="button" data-photo-crop="${i}" aria-label="${t('a_crop')}">${icon('crop')}</button>` : ''}
+      <button type="button" data-photo-remove="${i}" aria-label="${t('a_remove_photo')}">${icon('close')}</button></div></div>`).join('')}</div>`;
+
+/** Buttons under the photos. `photos` is a function: the list can be replaced. */
+function bindPhotos(root, photos, paint) {
+  root.addEventListener('change', e => { if (e.target.dataset.photoTag) { photos()[e.target.dataset.photoTag].tag = e.target.value; paint(false); } });
+  root.addEventListener('click', async e => {
+    const b = e.target.closest('[data-photo-move], [data-photo-crop], [data-photo-remove]');
+    if (!b) return;
+    const all = photos(), { photoMove, photoCrop, photoRemove } = b.dataset, i = Number(b.dataset.i);
+    if (photoMove) { const to = i + Number(photoMove); all.forEach((p, n) => { p.tag ||= n ? '' : 'final'; }); [all[i], all[to]] = [all[to], all[i]]; }
+    else if (photoCrop) { if (!await cropPhoto(all[photoCrop])) return; }
+    else all.splice(Number(photoRemove), 1);
+    paint();
+  });
+}
 
 /** onDone(product) runs after a save; onArchived() after archiving. */
 function productForm(root, product, { onDone, onArchived }) {
   let draft = product ? draftOf(product) : blankDraft();
   let requestId = newId(), dirty = false, busy = false;
 
-  const photoGrid = () => `<div class="photo-grid">${draft.photos.map((p, i) => `<div class="photo${p.failed ? ' is-failed' : ''}">
-      <img src="${esc(p.url || img(p.id, 400))}" ${p.id && !p.url ? `data-drive="${esc(p.id)}" data-w="400"` : ''} alt="${t('photo_n', { n: i + 1 })}">
-      ${i === 0 ? `<b class="badge">${t('a_cover')}</b>` : ''}${p.busy ? '<span class="photo-busy"></span>' : ''}
-      <div class="photo-tools"><button type="button" data-photo-move="-1" data-i="${i}" aria-label="${t('a_move_earlier')}"${i ? '' : ' disabled'}>${icon('arrow', 'flip back')}</button>
-        <button type="button" data-photo-remove="${i}" aria-label="${t('a_remove_photo')}">${icon('close')}</button>
-        <button type="button" data-photo-move="1" data-i="${i}" aria-label="${t('a_move_later')}"${i < draft.photos.length - 1 ? '' : ' disabled'}>${icon('arrow', 'flip')}</button></div></div>`).join('')}</div>`;
-
-  const drawPhotos = () => { root.querySelector('.photo-grid').outerHTML = photoGrid(); };
+  const drawPhotos = () => { root.querySelector('.photo-grid').outerHTML = photoGrid(draft.photos, true); };
 
   function draw() {
     const open = root.querySelector('details')?.open;
     root.innerHTML = `${product ? `<button type="button" class="back-pill" data-back>${icon('arrow', 'flip')}${t('a_back')}</button>` : ''}
       <h1 class="title">${product ? t('a_edit') : t('a_new')}</h1>${product ? `<p class="note"><bdi>${esc(product.code)}</bdi> · ${productLink(product.code)}</p>` : `<button type="button" class="text-link" data-bulk>${icon('layers')}${t('a_bulk')}</button>`}
       <label class="drop"><input type="file" accept="image/*" multiple class="sr-only">${icon('camera')}<span>${t('a_add_photos')}</span></label>
-      ${photoGrid()}<p class="field-error" data-error="photos" hidden></p>
+      ${photoGrid(draft.photos, true)}<p class="field-error" data-error="photos" hidden></p>
       ${input('name_ar', t('a_name_ar'), draft.name_ar, 'maxlength="120" dir="auto"')}
       ${input('price_iqd', t('a_price'), draft.price_iqd, 'inputmode="numeric"')}
       ${select('category', t('a_category'), draft.category, [['', '—'], ...categoryOptions()])}
@@ -263,11 +398,11 @@ function productForm(root, product, { onDone, onArchived }) {
         ${input('short_ar', t('a_short_ar'), draft.short_ar, 'dir="auto"')}${input('short_en', t('a_short_en'), draft.short_en, 'dir="auto"')}
         ${area('desc_ar', t('a_desc_ar'), draft.desc_ar)}${area('desc_en', t('a_desc_en'), draft.desc_en)}
         <h2>${t('kit_card')}</h2>
-        ${input('size', t('kit_size'), draft.size)}${input('pieces', t('kit_pieces'), draft.pieces)}
+        ${input('size', t('kit_size'), draft.size, 'placeholder="40×50"')}${input('pieces', t('kit_pieces'), draft.pieces)}
         ${select('difficulty', t('kit_difficulty'), draft.difficulty, [['', '—'], ['easy', t('easy')], ['medium', t('medium')], ['hard', t('hard')]])}
         ${input('age', t('kit_age'), draft.age)}${input('time', t('kit_time'), draft.time)}
-        ${area('contents_ar', t('a_contents_ar'), draft.contents_ar)}${area('contents_en', t('a_contents_en'), draft.contents_en)}
-        ${input('tags', t('a_tags'), draft.tags, 'dir="auto"')}</details>
+        ${lines('contents_ar', t('a_contents_ar'), draft.contents_ar)}${lines('contents_en', t('a_contents_en'), draft.contents_en)}</details>
+      ${tagField(draft.tags)}
       ${saveBar(t('a_save'))}
       ${product ? `<button type="button" class="link-btn danger" data-archive>${t('a_archive')}</button>` : ''}`;
   }
@@ -289,7 +424,7 @@ function productForm(root, product, { onDone, onArchived }) {
       for (const [i, p] of waiting.entries()) {
         label(t('a_uploading', { n: i + 1, total: waiting.length }));
         p.busy = true; p.failed = false; drawPhotos();
-        try { p.id = await uploadPhoto(p.file); } catch (err) { p.failed = true; throw new Error(`${t('a_upload_failed')}: ${err.message}`); } finally { p.busy = false; drawPhotos(); }
+        try { p.id = await uploadPhoto(p); } catch (err) { p.failed = true; throw new Error(`${t('a_upload_failed')}: ${err.message}`); } finally { p.busy = false; drawPhotos(); }
       }
       label(t('a_saving'));
       const { product: saved } = await api('saveProduct', {
@@ -298,7 +433,7 @@ function productForm(root, product, { onDone, onArchived }) {
           ...(product ? { code: product.code } : {}),
           ...Object.fromEntries(['name_ar', 'category', 'in_stock', 'featured', ...TEXTS].map(k => [k, draft[k]])),
           price_iqd: Number(digits(draft.price_iqd)), old_price_iqd: digits(draft.old_price_iqd), tags: draft.tags,
-          options: cleanOptions(draft.options), photos: draft.photos.map(p => p.id),
+          options: cleanOptions(draft.options), photos: draft.photos.map(p => p.id), photo_tags: draft.photos.map((p, i) => p.tag || (i ? '' : 'final')),
         },
       });
       store.set(LAST_CATEGORY, saved.category);
@@ -315,23 +450,16 @@ function productForm(root, product, { onDone, onArchived }) {
 
   bind(root, draft, () => { dirty = true; });
   bindOptions(root, draft);
+  bindPhotos(root, () => draft.photos, (redraw = true) => { dirty = true; if (redraw) drawPhotos(); });
   root.addEventListener('change', e => {
     if (e.target.type !== 'file') return;
-    draft.photos.push(...[...e.target.files].map(file => ({ file, url: URL.createObjectURL(file) })));
-    e.target.value = '';
     dirty = true;
     root.querySelector('[data-error="photos"]').hidden = true;
-    drawPhotos();
+    addFiles(e.target.files, draft.photos, drawPhotos);
+    e.target.value = '';
   });
   root.addEventListener('click', async e => {
-    const move = e.target.closest('[data-photo-move]'), remove = e.target.closest('[data-photo-remove]');
-    if (move) {
-      const i = Number(move.dataset.i), to = i + Number(move.dataset.photoMove);
-      [draft.photos[i], draft.photos[to]] = [draft.photos[to], draft.photos[i]];
-      dirty = true;
-      drawPhotos();
-    } else if (remove) { draft.photos.splice(Number(remove.dataset.photoRemove), 1); dirty = true; drawPhotos(); }
-    else if (e.target.closest('[data-save]')) save();
+    if (e.target.closest('[data-save]')) save();
     else if (e.target.closest('[data-archive]') && confirm(t('a_archive_ask'))) {
       saving(root, async () => {
         await api('archiveProduct', { code: product.code });
@@ -354,13 +482,14 @@ function upsert(p) {
 /* ==================== Views ==================== */
 
 const views = {}; // name → {el, draw}. Views are hidden, not destroyed, so typed text survives changing tabs.
-const TABS = [['products', 'a_products', 'grid'], ['add', 'a_add', 'plus'], ['categories', 'a_categories', 'layers'], ['settings', 'a_settings', 'gear']];
+const TABS = [['products', 'a_products', 'grid'], ['add', 'a_add', 'plus'], ['orders', 'a_orders', 'orders'], ['numbers', 'a_numbers', 'chart'], ['more', 'a_more_tab', 'dots']];
+const UNDER = { edit: 'products', bulk: 'add', categories: 'more', reviews: 'more', settings: 'more' }; // which tab stays lit
 let current = 'products', editor = null;
 
 function show(name) {
   current = name;
   for (const [key, v] of Object.entries(views)) v.el.hidden = key !== name;
-  const tab = { edit: 'products', bulk: 'add' }[name] || name;
+  const tab = UNDER[name] || name;
   document.querySelectorAll('.tabbar button').forEach(b => (b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
   scrollTo(0, 0);
 }
@@ -372,28 +501,49 @@ function addView(name, build) {
   main.append(el);
   views[name] = { el, ...build(el) };
 }
+const backTo = tab => `<button type="button" class="back-pill" data-tab="${tab}">${icon('arrow', 'flip')}${t('a_back')}</button>`;
 
 /* ---------- Products ---------- */
+
+/** What the product still lacks. A box photo or a size can also come from its category or its options. */
+function lacks(p) {
+  const c = categoryBySlug(p.category), out = [];
+  if (!p.photos.length) out.push('photo');
+  if (p.name_ar === `${c?.name_ar} ${p.code}`) out.push('name'); // still the automatic name from "add in bulk"
+  if (!p.size && !p.options.length) out.push('size');
+  if (!c?.photo_box && !p.photo_tags?.includes('box')) out.push('box');
+  return out.map(x => t(`a_lack_${x}`)).join('، ');
+}
+
 function productsView(el) {
-  const filter = { query: '', category: '', limit: 60 };
+  const filter = { query: '', category: '', limit: 60 }, chosen = new Set();
+  let picking = false;
 
-  const tile = p => `<article class="tile" data-code="${esc(p.code)}"><button type="button" class="tile-open" data-edit><span class="tile-photo"><img ${thumb(p.photos[0], p.category)} alt="" width="400" height="500" loading="lazy" decoding="async"></span>
-      <b>${esc(pick(p, 'name'))}</b><small><bdi>${esc(p.code)}</bdi> · ${formatPrice(p.price_iqd)}</small></button>
-    <div class="tile-flags"><button type="button" class="flag" data-flag="in_stock" aria-pressed="${p.in_stock}">${t('a_available')}</button>
+  const tile = p => {
+    const missing = lacks(p);
+    return `<article class="tile" data-code="${esc(p.code)}"><button type="button" class="tile-open" data-edit${picking ? ` aria-pressed="${chosen.has(p.code)}"` : ''}><span class="tile-photo"><img ${thumb(p.photos[0], p.category)} alt="" width="400" height="500" loading="lazy" decoding="async"></span>
+      <b>${esc(pick(p, 'name'))}</b><small><bdi>${esc(p.code)}</bdi> · ${formatPrice(p.price_iqd)}</small>${missing ? `<small class="tile-lacks">${t('a_lacks', { list: missing })}</small>` : ''}</button>
+      ${picking ? '' : `<div class="tile-flags"><button type="button" class="flag" data-flag="in_stock" aria-pressed="${p.in_stock}">${t('a_available')}</button>
       <button type="button" class="flag" data-flag="status" aria-pressed="${p.status === 'active'}">${t('a_visible')}</button></div>
-      <button type="button" class="link-btn" data-reply>${t('a_copy_reply')}</button></article>`;
+      <button type="button" class="link-btn" data-reply>${t('a_copy_reply')}</button>`}</article>`;
+  };
+  const found = () => searchProducts(newestFirst(db.products), filter.query).filter(p => !filter.category || p.category === filter.category);
 
+  function drawPicking() {
+    el.querySelector('.pick-tools').innerHTML = `<p class="count num">${found().length}</p>${picking ? `<button type="button" class="link-btn" data-pick-all>${t('a_pick_all')}</button>` : ''}<button type="button" class="link-btn" data-pick>${t(picking ? 'a_pick_stop' : 'a_pick')}</button>`;
+    el.querySelector('.pick-bar').innerHTML = picking ? `<div class="save-bar">${pill(t('a_pick_change', { n: chosen.size }), { cls: 'pill-wide', attrs: `data-change${chosen.size ? '' : ' disabled'}` })}</div>` : '';
+  }
   function drawList() {
-    const found = searchProducts(newestFirst(db.products), filter.query).filter(p => !filter.category || p.category === filter.category);
-    el.querySelector('.count').textContent = found.length;
-    el.querySelector('.tiles').innerHTML = found.length
-      ? `<div class="grid">${found.slice(0, filter.limit).map(tile).join('')}</div>${found.length > filter.limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : ''}`
+    const all = found();
+    el.querySelector('.tiles').innerHTML = all.length
+      ? `<div class="grid">${all.slice(0, filter.limit).map(tile).join('')}</div>${all.length > filter.limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : ''}`
       : emptyState(t('a_none'));
+    drawPicking();
   }
   function draw() {
     el.innerHTML = `<div class="saved-note" hidden></div><label class="field"><span class="sr-only">${t('search')}</span><input type="search" autocomplete="off" placeholder="${t('search_ph')}" value="${esc(filter.query)}"></label>
       <div class="chips">${[['', t('all')], ...categoryOptions()].map(([slug, name]) => `<button type="button" class="chip" data-category="${esc(slug)}" aria-pressed="${slug === filter.category}">${esc(name)}</button>`).join('')}</div>
-      <p class="count num"></p><div class="tiles"></div>`;
+      <div class="pick-tools"></div><div class="tiles"></div><div class="pick-bar"></div>`;
     drawList();
   }
 
@@ -409,17 +559,40 @@ function productsView(el) {
     button.disabled = false;
   }
 
+  /** One small form that adds tags, a size or "best seller" to every chosen product. */
+  function changeChosen() {
+    const draft = { tags: '', size: '', featured: false };
+    const d = openDrawer({ title: t('a_pick_change', { n: chosen.size }), foot: saveBar(t('a_save')),
+      body: `<p class="note">${t('a_pick_hint')}</p>${tagField('', t('a_add_tags'))}${input('size', t('kit_size'), '', 'placeholder="40×50"')}${toggle('featured', t('a_featured'), false)}` });
+    bind(d, draft);
+    d.querySelector('[data-save]').addEventListener('click', () => saving(d, async () => {
+      const tags = list(draft.tags), change = { ...(tags.length ? { add_tags: tags } : {}), ...(draft.size.trim() ? { size: draft.size } : {}), ...(draft.featured ? { featured: true } : {}) };
+      if (!Object.keys(change).length) throw new Error(t('a_pick_none'));
+      const { products } = await api('setFlags', { codes: [...chosen], ...change });
+      products.forEach(upsert);
+      chosen.clear();
+      picking = false;
+      closeDrawer(d);
+      drawList();
+      toast(t('a_saved'));
+    }));
+  }
+
   el.addEventListener('input', e => { if (e.target.type === 'search') { filter.query = e.target.value; filter.limit = 60; drawList(); } });
   el.addEventListener('click', e => {
-    const chip = e.target.closest('[data-category]'), flag = e.target.closest('[data-flag]'), open = e.target.closest('[data-edit]');
+    const chip = e.target.closest('[data-category]'), flag = e.target.closest('[data-flag]'), open = e.target.closest('[data-edit]'), code = open?.closest('.tile').dataset.code;
     if (chip) {
       filter.category = chip.dataset.category;
       filter.limit = 60;
-      el.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', c === chip));
+      el.querySelectorAll('.chips .chip').forEach(c => c.setAttribute('aria-pressed', c === chip));
       drawList();
     } else if (flag) flip(flag);
     else if (e.target.closest('[data-reply]')) copyReply(productReply(db.products.find(p => p.code === e.target.closest('.tile').dataset.code)));
-    else if (open) openEditor(open.closest('.tile').dataset.code);
+    else if (open && picking) { if (!chosen.delete(code)) chosen.add(code); open.setAttribute('aria-pressed', chosen.has(code)); drawPicking(); }
+    else if (open) openEditor(code);
+    else if (e.target.closest('[data-pick-all]')) { found().forEach(p => chosen.add(p.code)); drawList(); }
+    else if (e.target.closest('[data-pick]')) { picking = !picking; chosen.clear(); drawList(); }
+    else if (e.target.closest('[data-change]')) changeChosen();
     else if (e.target.closest('[data-more]')) { filter.limit += 60; drawList(); }
   });
   draw();
@@ -455,7 +628,13 @@ function addProductView(el) {
 /* ---------- Bulk add ---------- */
 function bulkView(el) {
   let step, draft, photos, created, requestId;
-  const reset = () => { step = 'choose'; draft = { category: store.get(LAST_CATEGORY) || '', price_iqd: '', options: [], publish: false }; photos = []; created = []; requestId = newId(); };
+  const reset = () => { step = 'choose'; draft = { category: store.get(LAST_CATEGORY) || '', price_iqd: '', options: [], tags: '', size: '', publish: false }; photos = []; created = []; requestId = newId(); };
+  const drawPhotos = () => {
+    if (step !== 'choose') return;
+    el.querySelector('.photo-grid').outerHTML = photoGrid(photos);
+    el.querySelector('.drop span').textContent = `${t('a_choose_photos')}${photos.length ? ` · ${photos.length}` : ''}`;
+    el.querySelector('[data-save] span').textContent = photos.some(p => p.failed) ? t('retry') : t('a_start_upload', { n: photos.length });
+  };
 
   function draw() {
     const head = `<button type="button" class="back-pill" data-back>${icon('arrow', 'flip')}${t('a_back')}</button><h1 class="title">${t('a_bulk')}</h1>`;
@@ -468,12 +647,14 @@ function bulkView(el) {
     }
     const failed = photos.filter(p => p.failed).length;
     el.innerHTML = `${head}<p class="note">${t('a_bulk_hint')}</p>
+      <label class="drop"><input type="file" accept="image/*" multiple class="sr-only">${icon('camera')}<span>${t('a_choose_photos')}${photos.length ? ` · ${photos.length}` : ''}</span></label>
+      <p class="field-error" data-error="photos" hidden></p>${photoGrid(photos)}
       ${select('category', t('a_category'), draft.category, [['', '—'], ...categoryOptions()], 'b-category')}
       ${input('price_iqd', t('a_price'), draft.price_iqd, 'inputmode="numeric"', 'b-price')}
+      ${input('size', `${t('kit_size')} <small>(${t('optional')})</small>`, draft.size, 'placeholder="40×50"', 'b-size')}
+      ${tagField(draft.tags)}
       <h2>${t('a_options')} <small class="note">(${t('optional')})</small></h2>${optionRows(draft.options)}
       ${toggle('publish', t('a_publish_now'), draft.publish)}
-      <label class="drop"><input type="file" accept="image/*" multiple class="sr-only">${icon('camera')}<span>${t('a_choose_photos')}${photos.length ? ` · ${photos.length}` : ''}</span></label>
-      <p class="field-error" data-error="photos" hidden></p>
       ${failed ? `<div class="notice"><b>${t('a_some_failed', { n: failed })}</b><br><button type="button" class="text-link" data-skip>${t('a_continue_without')}</button></div>` : ''}
       ${saveBar(failed ? t('retry') : t('a_start_upload', { n: photos.length }))}`;
   }
@@ -491,13 +672,14 @@ function bulkView(el) {
       const waiting = photos.filter(p => !p.id);
       for (const [i, p] of waiting.entries()) {
         label(t('a_uploading', { n: i + 1, total: waiting.length }));
-        try { p.id = await uploadPhoto(p.file); p.failed = false; p.file = null; } catch { p.failed = true; }
+        try { p.id = await uploadPhoto(p); p.failed = false; p.file = null; } catch { p.failed = true; }
       }
       if (photos.some(p => p.failed)) return;
       label(t('a_saving'));
       const { products } = await api('bulkCreate', { request_id: requestId, category: draft.category, price_iqd: Number(digits(draft.price_iqd)),
-        options: cleanOptions(draft.options), publish: draft.publish, photoIds: photos.map(p => p.id) });
+        options: cleanOptions(draft.options), tags: list(draft.tags), size: draft.size, publish: draft.publish, photoIds: photos.map(p => p.id) });
       store.set(LAST_CATEGORY, draft.category);
+      photos.forEach(p => p.url && URL.revokeObjectURL(p.url));
       products.forEach(upsert);
       created = products;
       step = 'rename';
@@ -540,13 +722,15 @@ function bulkView(el) {
   }
 
   reset();
-  // draft is replaced by reset(), so the listeners go through a proxy object.
-  const live = new Proxy({}, { get: (_, k) => draft[k], set: (_, k, v) => { draft[k] = v; return true; } });
-  bind(el, live);
-  bindOptions(el, live);
+  bind(el, live(() => draft));
+  bindOptions(el, live(() => draft));
+  bindPhotos(el, () => photos, drawPhotos);
   el.addEventListener('change', e => {
-    if (e.target.type === 'file') { photos.push(...[...e.target.files].map(file => ({ file }))); draw(); if (photos.length > 60) showErrors(el, { photos: t('a_max_photos') }); }
-    else if (e.target.closest('.rename-row')) rename(e.target.closest('.rename-row'));
+    if (e.target.type === 'file') {
+      addFiles(e.target.files, photos, drawPhotos);
+      e.target.value = '';
+      showErrors(el, photos.length > 60 ? { photos: t('a_max_photos') } : {});
+    } else if (e.target.closest('.rename-row')) rename(e.target.closest('.rename-row'));
   });
   el.addEventListener('click', e => {
     if (e.target.closest('[data-back]')) show('add');
@@ -558,96 +742,122 @@ function bulkView(el) {
   return { draw };
 }
 
-/* ---------- Categories ---------- */
-function categoriesView(el) {
-  let open = '', draft = null, photo = null, orderTimer, savedOrder = db.categories.map(c => c.slug);
+/* ---------- Orders ---------- */
 
-  const form = c => `<div class="category-form">${input('name_ar', t('a_name_ar'), draft.name_ar)}${input('name_en', t('a_name_en'), draft.name_en)}
-    ${area('blurb_ar', t('a_blurb_ar'), draft.blurb_ar)}${area('blurb_en', t('a_blurb_en'), draft.blurb_en)}
-    <fieldset class="swatches"><legend>${t('a_color')}</legend>${COLORS.map(x => `<label style="background:var(--t-${x})"><input type="radio" name="color" value="${x}" data-f="color" aria-label="${x}"${x === draft.color ? ' checked' : ''}></label>`).join('')}</fieldset>
-    <label class="drop"><input type="file" accept="image/*" class="sr-only">${icon('camera')}<span>${t('a_photo')}</span></label>
-    ${photo || draft.photo ? `<img class="category-photo" src="${esc(photo?.url || img(draft.photo, 400))}" ${photo ? '' : `data-drive="${esc(draft.photo)}" data-w="400"`} alt="">` : ''}
-    ${input('prefix', t('a_prefix'), draft.prefix, 'maxlength="3" dir="ltr" autocapitalize="characters"')}
-    ${toggle('visible', t('a_visible'), draft.visible)}<button type="button" class="text-link" data-reply>${t('a_copy_reply')}</button>${saveBar(t('a_save'))}</div>`;
+let loadedAt = Date.now();
+/** Brings new orders and numbers. Nothing typed in other tabs is touched. */
+async function reloadOrders() {
+  const { orders, numbers } = await api('adminList', { only: 'orders' });
+  Object.assign(db, { orders, numbers });
+  loadedAt = Date.now();
+  views.orders.draw();
+  views.numbers.draw();
+}
+async function reloadNow(button) {
+  button.disabled = true;
+  try { await reloadOrders(); } catch (err) { toast(err.message, 'close'); button.disabled = false; }
+}
 
+/** Opens WhatsApp to the customer: this rescues orders whose message was never sent. Always Arabic. */
+const waCustomer = o => `https://wa.me/964${o.phone.replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(`هلا ${o.name}، وياك متجر QStore. وصلنا طلبك رقم ${o.order_no}. نأكده؟`)}`;
+const when = iso => `<bdi dir="ltr">${iso.slice(8, 10)}/${iso.slice(5, 7)} · ${iso.slice(11, 16)}</bdi>`;
+
+function ordersView(el) {
+  const filter = { status: '', limit: 30 };
+  const statusButtons = o => STATUS.map(x => `<button type="button" class="chip" data-status="${x}" aria-pressed="${x === o.status}">${t(`a_st_${x}`)}</button>`).join('');
+  const money = o => [[t('sum_products'), o.products_total], [t('sum_discount'), -o.discount], [t('sum_delivery'), o.delivery], [t('sum_gift'), o.gift_fee]]
+    .filter(([, n]) => n).map(([name, n]) => `${name} ${formatPrice(n)}`).join(' · ');
+
+  const card = o => `<article class="order" data-no="${esc(o.order_no)}" data-phone="${esc(o.phone)}">
+    <div class="order-head"><b><bdi dir="ltr">${esc(o.order_no)}</bdi></b><small class="num">${when(o.created_at)}</small></div>
+    <p><b>${esc(o.name)}</b> · ${esc(govName(o.gov))}${o.area ? ` · ${esc(o.area)}` : ''}</p>
+    <p class="order-items">${sizeText(o.items)}</p>
+    ${o.gift ? `<p><b>${t('a_order_gift')}</b>${o.gift_note ? `: ${esc(o.gift_note)}` : ''}</p>` : ''}${o.notes ? `<p>${t('a_order_notes')}: ${esc(o.notes)}</p>` : ''}
+    <p class="order-total"><b class="num">${formatPrice(o.total)}</b><small class="num">${money(o)}</small></p>
+    <div class="order-status" role="group" aria-label="${esc(o.order_no)}">${statusButtons(o)}</div>
+    <div class="order-actions"><a class="pill pill-secondary" href="${esc(waCustomer(o))}" target="_blank" rel="noopener">${icon('chat')}${t('a_wa_customer')}</a><a class="text-link" href="tel:${esc(o.phone)}"><bdi dir="ltr">${esc(o.phone)}</bdi></a></div></article>`;
+
+  function drawFilter() {
+    const n = x => db.orders.filter(o => !x || o.status === x).length;
+    el.querySelector('.chips').innerHTML = [['', t('all')], ...STATUS.map(x => [x, t(`a_st_${x}`)])].map(([x, name]) => `<button type="button" class="chip" data-filter="${x}" aria-pressed="${x === filter.status}">${name} <span class="num">${n(x)}</span></button>`).join('');
+  }
+  function drawList() {
+    const found = db.orders.filter(o => !filter.status || o.status === filter.status);
+    el.querySelector('.orders').innerHTML = found.length
+      ? found.slice(0, filter.limit).map(card).join('') + (found.length > filter.limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : '')
+      : emptyState(t('a_no_orders'));
+    drawFilter();
+  }
   function draw() {
-    el.innerHTML = `<h1 class="title">${t('a_categories')}</h1><div class="category-list">${db.categories.map((c, i) => `<div class="category-item" data-slug="${esc(c.slug)}"><div class="category-row">
-      <i style="background:var(--t-${COLORS.includes(c.color) ? c.color : 'lilac'})"></i><button type="button" class="category-name" data-open aria-expanded="${c.slug === open}">${esc(pick(c, 'name'))}${c.visible ? '' : ` <small>(${t('a_hidden')})</small>`}</button>
-      <button type="button" class="icon-btn" data-move="-1" aria-label="${t('a_move_up')}"${i ? '' : ' disabled'}>${icon('up')}</button>
-      <button type="button" class="icon-btn" data-move="1" aria-label="${t('a_move_down')}"${i < db.categories.length - 1 ? '' : ' disabled'}>${icon('down')}</button></div>${c.slug === open ? form(c) : ''}</div>`).join('')}</div>`;
+    el.innerHTML = `<div class="view-head"><h1 class="title">${t('a_orders')}</h1><button type="button" class="back-pill" data-reload>${t('a_reload')}</button></div><div class="chips"></div><div class="orders"></div>`;
+    drawList();
   }
 
-  // Several quick taps are sent as one save.
-  function move(slug, by) {
-    const list = db.categories, i = list.findIndex(c => c.slug === slug);
-    [list[i], list[i + by]] = [list[i + by], list[i]];
-    draw();
-    el.querySelector(`[data-slug="${slug}"] [data-move="${by}"]:not(:disabled)`)?.focus();
-    clearTimeout(orderTimer);
-    orderTimer = setTimeout(async () => {
-      const slugs = list.map(c => c.slug);
-      try { await api('reorderCategories', { slugs }); savedOrder = slugs; toast(t('a_order_saved')); } catch (err) {
-        list.sort((a, b) => savedOrder.indexOf(a.slug) - savedOrder.indexOf(b.slug));
-        draw();
-        toast(err.message, 'close');
-      }
-    }, 900);
+  /** The button changes at once; it goes back if the Sheet says no. The card stays in place, so a wrong tap is easy to fix. */
+  async function setStatus(button) {
+    const box = button.closest('.order'), o = db.orders.find(x => x.order_no === box.dataset.no && x.phone === box.dataset.phone), before = o.status;
+    const paint = () => { box.querySelector('.order-status').innerHTML = statusButtons(o); drawFilter(); };
+    if (button.dataset.status === before) return;
+    o.status = button.dataset.status;
+    paint();
+    try { await api('setOrderStatus', { order_no: o.order_no, phone: o.phone, status: o.status }); loadedAt = 0; } catch (err) { o.status = before; paint(); toast(err.message, 'close'); }
   }
 
-  const save = () => saving(el, async label => {
-    if (!draft.name_ar.trim()) { showErrors(el, { name_ar: t('a_need_name') }); return; }
-    if (photo) { label(t('a_uploading', { n: 1, total: 1 })); draft.photo = await uploadPhoto(photo.file); photo = null; label(t('a_saving')); }
-    const { category } = await api('saveCategory', { category: { ...draft } });
-    Object.assign(categoryBySlug(category.slug), category);
-    open = '';
-    toast(t('a_saved'));
-  }).then(() => { if (!open) { draw(); views.products.draw(); views.add.draw(); } });
-
-  const live = new Proxy({}, { set: (_, k, v) => { draft[k] = v; return true; } });
-  bind(el, live);
-  el.addEventListener('change', e => { if (e.target.type === 'file' && e.target.files[0]) { photo = { file: e.target.files[0], url: URL.createObjectURL(e.target.files[0]) }; draw(); } });
   el.addEventListener('click', e => {
-    const slug = e.target.closest('[data-slug]')?.dataset.slug, m = e.target.closest('[data-move]');
-    if (m) move(slug, Number(m.dataset.move));
-    else if (e.target.closest('[data-open]')) {
-      open = open === slug ? '' : slug;
-      photo = null;
-      const { sort, ...rest } = categoryBySlug(slug); // order is saved separately
-      draft = rest;
-      draw();
-    } else if (e.target.closest('[data-reply]')) copyReply(categoryReply(categoryBySlug(slug)));
-    else if (e.target.closest('[data-save]')) save();
+    const status = e.target.closest('[data-status]'), chip = e.target.closest('[data-filter]');
+    if (status) setStatus(status);
+    else if (chip) { filter.status = chip.dataset.filter; filter.limit = 30; drawList(); }
+    else if (e.target.closest('[data-more]')) { filter.limit += 30; drawList(); }
+    else if (e.target.closest('[data-reload]')) reloadNow(e.target.closest('[data-reload]'));
   });
   draw();
   return { draw };
 }
 
-/* ---------- Settings ---------- */
-const GROUPS = [
-  ['a_g_contact', ['whatsapp_number', 'instagram_url', 'facebook_url', 'tiktok_url', 'address*', 'hours*']],
-  ['a_g_hero', ['hero_line1*', 'hero_line2*', 'hero_sub*']],
-  ['a_g_promo', ['promo_on', 'promo_title*', 'promo_text*']],
-  ['a_g_shop', ['show_sold_out', 'delivery_note*']],
-  ['a_g_trust', ['trust_1_title*', 'trust_1_text*', 'trust_2_title*', 'trust_2_text*', 'trust_3_title*', 'trust_3_text*']],
-]; // * = one field per language
+/* ---------- Numbers ---------- */
 
-function settingsView(el) {
-  const draft = { ...db.settings };
-  const label = key => { const m = key.match(/^trust_(\d)_(\w+)$/); return m ? t(`a_s_trust_${m[2]}`, { n: m[1] }) : t(`a_s_${key}`); };
-  const one = (key, text) => (typeof draft[key] === 'boolean' ? toggle(key, text, draft[key])
-    : input(key, text, draft[key] ?? '', /_(url|number)$/.test(key) ? 'dir="ltr"' : 'dir="auto"', `s-${key}`));
+const LINKS = [['bio', 'a_src_bio'], ['story', 'a_src_story'], ['ads', 'a_src_ads'], ['reply', 'a_src_reply']]; // saved with each order as its source
+const sourceLink = source => `${SITE_URL}/?utm_source=${source}`;
+const SOURCES = ['direct', 'bio', 'story', 'ads', 'reply', 'instagram', 'facebook', 'tiktok', 'google', 'whatsapp'];
+
+function numbersView(el) {
+  const table = (title, rows, hint = '') => `<section class="settings-group"><h2>${title}</h2>${hint ? `<p class="note">${hint}</p>` : ''}${rows.length
+    ? `<table class="numbers"><thead><tr><td></td><th scope="col">${t('a_n_this')}</th><th scope="col">${t('a_n_last')}</th></tr></thead><tbody>${rows.map(([name, now, before]) => `<tr><th scope="row">${name}</th><td>${now}</td><td>${before}</td></tr>`).join('')}</tbody></table>`
+    : `<p class="note">${t('a_n_empty')}</p>`}</section>`;
+  /** This week's list, with last week's count beside each line. Places seen only last week come last. */
+  const beside = (now, before, name) => { const old = new Map(before); return [...now, ...before.filter(([k]) => !now.some(([x]) => x === k)).map(([k]) => [k, 0])].map(([k, n]) => [name(k), n, old.get(k) || 0]); };
+  const productName = code => { const p = db.products.find(x => x.code === code); return `${p ? `${esc(pick(p, 'name'))} ` : ''}<small><bdi>${esc(code)}</bdi></small>`; };
+
+  function draw() {
+    const { week, last, searches } = db.numbers, one = key => [week[key], last[key]], price = key => one(key).map(formatPrice);
+    el.innerHTML = `<div class="view-head"><h1 class="title">${t('a_numbers')}</h1><button type="button" class="back-pill" data-reload>${t('a_reload')}</button></div>
+      ${table(t('a_n_orders'), [[t('a_n_orders'), ...one('orders')], [t('a_n_value'), ...price('value')], [t('a_n_average'), ...price('average')], [t('a_n_delivered'), ...one('delivered')], [t('a_n_returned'), ...one('returned')]], t('a_n_hint'))}
+      ${table(t('a_n_products'), beside(week.products.slice(0, 10), last.products, productName).slice(0, week.products.length ? Math.min(10, week.products.length) : 10))}
+      ${table(t('a_n_govs'), beside(week.govs, last.govs, g => esc(govName(g))))}
+      ${table(t('a_n_sources'), beside(week.sources, last.sources, x => (SOURCES.includes(x) ? t(`a_src_${x}`) : `<bdi>${esc(x)}</bdi>`)))}
+      <section class="settings-group"><h2>${t('a_n_searches')}</h2><p class="note">${t('a_n_searches_hint')}</p>${searches.length
+    ? `<ol class="searches">${searches.map(([term, n]) => `<li><span>${esc(term)}</span> <b class="num">${n}</b></li>`).join('')}</ol>` : `<p class="note">${t('a_n_empty')}</p>`}</section>
+      <section class="settings-group"><h2>${t('a_links')}</h2><p class="note">${t('a_links_hint')}</p>${LINKS.map(([source, label]) => `<div class="copy-row"><p><b>${t(label)}</b><br><bdi dir="ltr">${sourceLink(source)}</bdi></p>${pill(t('a_copy'), { kind: 'secondary', attrs: `data-copy="${source}"` })}</div>`).join('')}</section>`;
+  }
+  el.addEventListener('click', e => {
+    const copy = e.target.closest('[data-copy]');
+    if (copy) copyText(sourceLink(copy.dataset.copy));
+    else if (e.target.closest('[data-reload]')) reloadNow(e.target.closest('[data-reload]'));
+  });
+  draw();
+  return { draw };
+}
+
+/* ---------- More ---------- */
+function moreView(el) {
   const draw = () => {
-    el.innerHTML = `<h1 class="title">${t('a_settings')}</h1>
-      ${GROUPS.map(([title, keys]) => `<section class="settings-group"><h2>${t(title)}</h2>${keys.map(k => (k.endsWith('*')
-        ? one(`${k.slice(0, -1)}_ar`, `${label(k.slice(0, -1))} · ${t('a_lang_ar')}`) + one(`${k.slice(0, -1)}_en`, `${label(k.slice(0, -1))} · ${t('a_lang_en')}`) : one(k, label(k)))).join('')}</section>`).join('')}
-      ${saveBar(t('a_save'))}
+    el.innerHTML = `<h1 class="title">${t('a_more_tab')}</h1>
+      <div class="more-list">${[['categories', 'layers'], ['reviews', 'heart'], ['settings', 'gear']].map(([name, ic]) => `<button type="button" data-tab="${name}">${icon(ic)}<span>${t(`a_${name}`)}</span>${icon('arrow', 'flip')}</button>`).join('')}</div>
       <div class="settings-tools">${pill(t('a_refresh_site'), { kind: 'secondary', attrs: 'data-refresh' })}<button type="button" class="back-pill" data-lang>${t('other_lang')}</button><button type="button" class="back-pill" data-logout>${t('a_logout')}</button></div>`;
   };
-  bind(el, draft);
   el.addEventListener('click', async e => {
-    if (e.target.closest('[data-save]')) saving(el, async () => { Object.assign(draft, db.settings = (await api('saveSettings', { settings: draft })).settings); toast(t('a_saved')); drawAlarm(); });
-    else if (e.target.closest('[data-refresh]')) {
-      const b = e.target.closest('[data-refresh]');
+    const b = e.target.closest('[data-refresh]');
+    if (b) {
       b.disabled = true;
       try { await api('refresh'); toast(t('a_refreshed')); } catch (err) { toast(err.message, 'close'); }
       b.disabled = false;
@@ -656,6 +866,211 @@ function settingsView(el) {
   });
   draw();
   return { draw };
+}
+
+/* ---------- Categories ---------- */
+const NEW = '+'; // the open form is for something that does not exist yet
+
+function categoriesView(el) {
+  let open = '', state = { draft: {}, fresh: {} }, dirty = false, orderTimer, savedOrder = db.categories.map(c => c.slug);
+  const mark = () => { dirty = true; };
+  const slot = (name, label) => photoSlot(name, t(label), state);
+  const both = (make, name, label, example) => ['ar', 'en'].map(x => make(`${name}_${x}`, t(`${label}_${x}`), state.draft[`${name}_${x}`], example)).join('');
+
+  function form() {
+    const { draft } = state;
+    return `<div class="category-form">${input('name_ar', t('a_name_ar'), draft.name_ar)}${input('name_en', t('a_name_en'), draft.name_en)}
+    ${open === NEW ? input('slug', t('a_slug'), draft.slug, 'dir="ltr" autocapitalize="none" placeholder="wood-toys"', undefined, t('a_slug_hint')) : ''}
+    ${input('prefix', t('a_prefix'), draft.prefix, 'maxlength="3" dir="ltr" autocapitalize="characters" placeholder="WDT"')}
+    ${area('blurb_ar', t('a_blurb_ar'), draft.blurb_ar)}${area('blurb_en', t('a_blurb_en'), draft.blurb_en)}
+    <fieldset class="swatches"><legend>${t('a_color')}</legend>${COLORS.map(x => `<label style="background:var(--t-${x})"><input type="radio" name="color" value="${x}" data-f="color" aria-label="${x}"${x === draft.color ? ' checked' : ''}></label>`).join('')}</fieldset>
+    ${slot('photo', 'a_photo')}
+    <details class="more-fields"><summary>${t('a_page_info')}</summary><p class="note">${t('a_page_info_hint')}</p>
+      ${chooser('who', t('a_who'), draft.who, ['me', 'gift', 'kid', 'together'].map(x => [x, t(`who_${x}`)]))}
+      ${chooser('mood', t('a_mood'), draft.mood, ['calm', 'sparkle', 'build', 'thread'].map(x => [x, t(`mood_${x}`)]))}
+      ${select('difficulty', t('kit_difficulty'), draft.difficulty, [['', '—'], ['easy', t('easy')], ['medium', t('medium')], ['hard', t('hard')]])}
+      ${input('time', t('kit_time'), draft.time)}${input('age', t('kit_age'), draft.age)}
+      ${both(lines, 'contents', 'a_contents')}${both(lines, 'not_included', 'a_not_included')}${both(lines, 'steps', 'a_steps')}
+      ${both(lines, 'faq', 'a_faq', 'سؤال؟ جواب')}${both((n, l, v) => area(n, l, v), 'safety', 'a_safety')}
+      ${slot('photo_box', 'a_photo_box')}${slot('photo_size', 'a_photo_size')}${slot('photo_close', 'a_photo_close')}
+      ${input('video_url', t('a_video'), draft.video_url, 'dir="ltr" inputmode="url" placeholder="https://www.instagram.com/reel/…"')}
+      ${input('addons', t('a_addons'), draft.addons, 'dir="ltr" autocapitalize="characters" placeholder="STD-001, SUP-002"')}</details>
+    ${toggle('visible', t('a_visible'), draft.visible)}${open === NEW ? '' : `<button type="button" class="text-link" data-reply>${t('a_copy_reply')}</button>`}${saveBar(t('a_save'))}</div>`;
+  }
+
+  function draw() {
+    el.innerHTML = `${backTo('more')}<h1 class="title">${t('a_categories')}</h1><div class="category-list">${db.categories.map((c, i) => `<div class="category-item" data-slug="${esc(c.slug)}"><div class="category-row">
+      <i style="background:var(--t-${COLORS.includes(c.color) ? c.color : 'lilac'})"></i><button type="button" class="category-name" data-open aria-expanded="${c.slug === open}">${esc(pick(c, 'name'))}${c.visible ? '' : ` <small>(${t('a_hidden')})</small>`}</button>
+      <button type="button" class="icon-btn" data-move="-1" aria-label="${t('a_move_up')}"${i ? '' : ' disabled'}>${icon('up')}</button>
+      <button type="button" class="icon-btn" data-move="1" aria-label="${t('a_move_down')}"${i < db.categories.length - 1 ? '' : ' disabled'}>${icon('down')}</button></div>${c.slug === open ? form() : ''}</div>`).join('')}
+      <div class="category-item" data-slug="${NEW}"><button type="button" class="text-link" data-open aria-expanded="${open === NEW}">${icon('plus')}${t('a_new_category')}</button>${open === NEW ? form() : ''}</div></div>`;
+  }
+
+  // Several quick taps are sent as one save.
+  function move(slug, by) {
+    const all = db.categories, i = all.findIndex(c => c.slug === slug);
+    [all[i], all[i + by]] = [all[i + by], all[i]];
+    draw();
+    el.querySelector(`[data-slug="${slug}"] [data-move="${by}"]:not(:disabled)`)?.focus();
+    clearTimeout(orderTimer);
+    orderTimer = setTimeout(async () => {
+      const slugs = all.map(c => c.slug);
+      try { await api('reorderCategories', { slugs }); savedOrder = slugs; toast(t('a_order_saved')); } catch (err) {
+        all.sort((a, b) => savedOrder.indexOf(a.slug) - savedOrder.indexOf(b.slug));
+        draw();
+        toast(err.message, 'close');
+      }
+    }, 900);
+  }
+
+  const save = () => saving(el, async label => {
+    if (!state.draft.name_ar?.trim()) { showErrors(el, { name_ar: t('a_need_name') }); return; }
+    await uploadSlots(state, label);
+    const creating = open === NEW, { category } = await api('saveCategory', { create: creating, category: { ...state.draft } });
+    if (creating) { db.categories.push(category); savedOrder.push(category.slug); } else Object.assign(categoryBySlug(category.slug), category);
+    open = '';
+    dirty = false;
+    toast(t('a_saved'));
+  }).then(() => { if (!open) { draw(); views.products.draw(); views.add.draw(); } });
+
+  bind(el, live(() => state.draft), mark);
+  bindSlots(el, () => state, mark);
+  el.addEventListener('click', e => {
+    const slug = e.target.closest('[data-slug]')?.dataset.slug, m = e.target.closest('[data-move]');
+    if (m) move(slug, Number(m.dataset.move));
+    else if (e.target.closest('[data-open]')) {
+      if (dirty && !confirm(t('a_discard'))) return;
+      dirty = false;
+      open = open === slug ? '' : slug;
+      const { sort, ...rest } = categoryBySlug(slug) || { color: 'lilac', visible: false }; // order is saved separately
+      state = { draft: rest, fresh: {} };
+      draw();
+    } else if (e.target.closest('[data-reply]')) copyReply(categoryReply(categoryBySlug(slug)));
+    else if (e.target.closest('[data-save]')) save();
+  });
+  draw();
+  return { draw, isDirty: () => dirty };
+}
+
+/* ---------- Customers' photos ---------- */
+function reviewsView(el) {
+  let open = '', state = { draft: {}, fresh: {} }, dirty = false;
+  const mark = () => { dirty = true; };
+
+  function form() {
+    const { draft } = state, code = `codes-${++ids}`;
+    return `<div class="category-form">${photoSlot('photo', t('a_photo'), state)}
+      ${input('name', t('a_r_name'), draft.name, 'dir="auto" maxlength="60"')}
+      ${select('gov', t('a_r_gov'), draft.gov, [['', '—'], ...GOVERNORATES.map(([ar]) => [ar, govName(ar)])])}
+      ${area('text_ar', t('a_r_text_ar'), draft.text_ar)}${area('text_en', t('a_r_text_en'), draft.text_en)}
+      ${input('code', t('a_r_code'), draft.code, `dir="ltr" autocapitalize="characters" list="${code}" placeholder="PBN-014"`)}
+      <datalist id="${code}">${db.products.map(p => `<option value="${esc(p.code)}">${esc(p.name_ar)}</option>`).join('')}</datalist>
+      ${select('stars', t('a_r_stars'), String(draft.stars || ''), [['', '—'], ...['5', '4', '3', '2', '1'].map(x => [x, x])])}
+      ${toggle('consent', t('a_consent'), draft.consent)}${toggle('visible', t('a_r_visible'), draft.visible)}
+      <p class="field-error" data-error="visible" hidden></p>${saveBar(t('a_save'))}</div>`;
+  }
+  const note = r => t(!r.consent ? 'a_r_no_consent' : r.visible ? 'a_r_shown' : 'a_r_hidden');
+  function draw() {
+    el.innerHTML = `${backTo('more')}<h1 class="title">${t('a_reviews')}</h1><div class="category-list">
+      <div class="category-item" data-id="${NEW}"><button type="button" class="text-link" data-open aria-expanded="${open === NEW}">${icon('plus')}${t('a_new_review')}</button>${open === NEW ? form() : ''}</div>
+      ${db.reviews.map(r => `<div class="category-item" data-id="${esc(r.id)}"><button type="button" class="review-row" data-open aria-expanded="${r.id === open}">${r.photo ? `<img ${imgAttrs(r.photo, [200], '64px')} alt="" loading="lazy">` : icon('chat')}
+        <span><b>${esc([r.name, govName(r.gov)].filter(Boolean).join(' · ') || r.id)}</b><small>${note(r)}</small></span></button>${r.id === open ? form() : ''}</div>`).join('')}</div>${db.reviews.length ? '' : `<p class="note">${t('a_no_reviews')}</p>`}`;
+  }
+
+  const save = () => saving(el, async label => {
+    const { draft, fresh } = state, product = db.products.find(p => p.code === String(draft.code || '').trim().toUpperCase());
+    const errors = {};
+    if (!draft.photo && !fresh.photo && !draft.text_ar?.trim()) errors.photo = t('a_r_need');
+    if (draft.code?.trim() && !product) errors.code = t('a_r_bad_code');
+    if (draft.visible && !draft.consent) errors.visible = t('a_r_need_consent');
+    if (!showErrors(el, errors)) return;
+    await uploadSlots(state, label);
+    const { review } = await api('saveReview', { review: { ...draft, code: product?.code || '', category: product?.category || '' } });
+    const i = db.reviews.findIndex(r => r.id === review.id);
+    if (i < 0) db.reviews.unshift(review); else db.reviews[i] = review;
+    open = '';
+    dirty = false;
+    toast(t('a_saved'));
+  }).then(() => { if (!open) draw(); });
+
+  bind(el, live(() => state.draft), mark);
+  bindSlots(el, () => state, mark);
+  el.addEventListener('click', e => {
+    if (e.target.closest('[data-save]')) return save();
+    if (!e.target.closest('[data-open]') || (dirty && !confirm(t('a_discard')))) return;
+    const id = e.target.closest('[data-id]').dataset.id;
+    dirty = false;
+    open = open === id ? '' : id;
+    state = { draft: { consent: false, visible: false, ...db.reviews.find(r => r.id === id) }, fresh: {} };
+    draw();
+  });
+  draw();
+  return { draw, isDirty: () => dirty };
+}
+
+/* ---------- Settings ---------- */
+const GROUPS = [
+  ['a_g_contact', ['whatsapp_number', 'return_phone', 'instagram_url', 'facebook_url', 'tiktok_url', 'address*', 'hours*', 'licence_no']],
+  ['a_g_delivery', ['delivery_fees', 'delivery_days', 'parcel_check', 'free_delivery_pieces', 'free_delivery_from', 'delivery_note*']],
+  ['a_g_offers', ['offer_type', 'offer_value', 'offer_categories', 'offer_ends', 'promo_on', 'promo_title*', 'promo_text*']],
+  ['a_g_gifts', ['gift_on', 'gift_wrap_price']],
+  ['a_g_hero', ['announce*', 'hero_line1*', 'hero_line2*', 'hero_sub*', 'hero_photo', 'how_video_url']],
+  ['a_g_trust', ['trust_1_title*', 'trust_1_text*', 'trust_2_title*', 'trust_2_text*', 'trust_3_title*', 'trust_3_text*', 'trust_4_title*', 'trust_4_text*']],
+  ['a_g_story', ['story*']],
+  ['a_g_shop', ['show_sold_out', 'price_bands']],
+  ['a_g_marketing', ['meta_pixel_id']],
+]; // * = one field per language
+const EXAMPLES = {
+  whatsapp_number: '9647XXXXXXXXX', return_phone: '07XXXXXXXXX', instagram_url: 'https://www.instagram.com/…', facebook_url: 'https://www.facebook.com/…', tiktok_url: 'https://www.tiktok.com/@…',
+  delivery_fees: 'نينوى=3000; *=5000', delivery_days: 'نينوى=1-2; *=2-4', free_delivery_pieces: '2', free_delivery_from: '50000', offer_value: '20', gift_wrap_price: '2000',
+  price_bands: '15000, 25000', how_video_url: 'https://www.instagram.com/reel/…', meta_pixel_id: '123456789012345',
+};
+const HINTS = {
+  delivery_fees: 'a_h_delivery_fees', delivery_days: 'a_h_delivery_days', free_delivery_pieces: 'a_h_empty_off', free_delivery_from: 'a_h_empty_off',
+  offer_value: 'a_h_offer_value', offer_ends: 'a_h_offer_ends', gift_wrap_price: 'a_h_gift_wrap', meta_pixel_id: 'a_h_meta_pixel',
+};
+const CHOICES = {
+  parcel_check: [['', 'a_pc_none'], ['all', 'a_pc_all'], ['nineveh', 'a_pc_nineveh'], ['outside', 'a_pc_outside']],
+  offer_type: [['', 'a_of_none'], ['third_free', 'a_of_third_free'], ['percent', 'a_of_percent'], ['tiers', 'a_of_tiers']],
+};
+
+function settingsView(el) {
+  const state = { draft: { ...db.settings }, fresh: {} }, { draft } = state;
+  const changed = () => Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== db.settings[k]));
+  const label = key => { const m = key.match(/^trust_(\d)_(\w+)$/); return m ? t(`a_s_trust_${m[2]}`, { n: m[1] }) : t(`a_s_${key}`); };
+  function one(key, text) {
+    const value = draft[key] ?? '', example = EXAMPLES[key];
+    if (typeof draft[key] === 'boolean') return toggle(key, text, value);
+    if (CHOICES[key]) return select(key, text, value, CHOICES[key].map(([v, name]) => [v, t(name)]));
+    if (key === 'offer_categories') return chooser(key, text, value, categoryOptions(), t('a_h_offer_categories'));
+    if (key === 'hero_photo') return photoSlot(key, text, state);
+    if (/^story_|_text_/.test(key)) return area(key, text, value, `s-${key}`);
+    const type = key === 'offer_ends' ? 'type="date"' : /_(url|number|phone|id)$|^price_bands|^free_|_price$/.test(key) ? `dir="ltr" ${/_url$/.test(key) ? 'inputmode="url"' : /number|phone|id$|^free_|_price$/.test(key) ? 'inputmode="numeric"' : ''}` : 'dir="auto"';
+    return input(key, text, value, `${type}${example ? ` placeholder="${esc(example)}"` : ''}`, `s-${key}`, [HINTS[key] && t(HINTS[key]), example && /delivery|offer/.test(key) ? t('a_example', { x: `<bdi>${esc(example)}</bdi>` }) : ''].filter(Boolean).join('<br>'));
+  }
+  const draw = () => {
+    const opened = [...el.querySelectorAll('details[open]')].map(d => d.dataset.group);
+    el.innerHTML = `${backTo('more')}<h1 class="title">${t('a_settings')}</h1>
+      ${GROUPS.map(([title, keys]) => `<details class="more-fields" data-group="${title}"${opened.includes(title) ? ' open' : ''}><summary>${t(title)}</summary>${keys.map(k => (k.endsWith('*')
+        ? one(`${k.slice(0, -1)}_ar`, `${label(k.slice(0, -1))} · ${t('a_lang_ar')}`) + one(`${k.slice(0, -1)}_en`, `${label(k.slice(0, -1))} · ${t('a_lang_en')}`) : one(k, label(k)))).join('')}</details>`).join('')}
+      ${saveBar(t('a_save'))}`;
+  };
+  bind(el, draft);
+  bindSlots(el, () => state);
+  el.addEventListener('click', e => {
+    if (!e.target.closest('[data-save]')) return;
+    saving(el, async label2 => {
+      showErrors(el, {});
+      await uploadSlots(state, label2);
+      // Only what changed is sent: an old value somewhere else can't block this save or be overwritten by it.
+      Object.assign(draft, db.settings = (await api('saveSettings', { settings: changed() })).settings);
+      draw();
+      toast(t('a_saved'));
+      drawAlarm();
+    });
+  });
+  draw();
+  return { draw, isDirty: () => Object.keys(changed()).length > 0 };
 }
 
 /* ==================== Start ==================== */
@@ -679,12 +1094,12 @@ async function start() {
     main.querySelector('[data-retry]').addEventListener('click', start);
     return;
   }
+  // Until the new script is pasted in Google, these three don't exist yet.
+  db.reviews ||= [];
+  db.orders ||= [];
+  db.numbers ||= { week: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, last: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, searches: [] };
   main.innerHTML = '';
-  addView('products', productsView);
-  addView('add', addProductView);
-  addView('bulk', bulkView);
-  addView('categories', categoriesView);
-  addView('settings', settingsView);
+  for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, numbers: numbersView, more: moreView, categories: categoriesView, reviews: reviewsView, settings: settingsView })) addView(name, build);
   drawTabs();
   drawAlarm();
   show('products');
@@ -694,9 +1109,10 @@ async function start() {
     if (tab === 'products' && current !== 'edit' && editor) show('edit'); // go back to the unfinished edit
     else if (tab === 'products' && current === 'edit') views.edit.el.querySelector('[data-back]').click();
     else show(tab);
+    if (['orders', 'numbers'].includes(tab) && Date.now() - loadedAt > 60_000) reloadOrders().catch(() => { /* the button is there to try again */ });
   });
   document.addEventListener('qs:lang', () => { Object.values(views).forEach(v => v.draw()); drawTabs(); drawAlarm(); show(current); });
-  addEventListener('beforeunload', e => { if (views.add.isDirty() || editor?.isDirty()) e.preventDefault(); });
+  addEventListener('beforeunload', e => { if (editor?.isDirty() || Object.values(views).some(v => v.isDirty?.())) e.preventDefault(); });
 }
 
 start();

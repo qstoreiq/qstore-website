@@ -231,7 +231,7 @@ async function miss(request, env, ctx) {
 async function sitemap(url, env, ctx) {
   const { products, categories, settings } = JSON.parse((await catalogCopy(url, env, ctx)).text);
   const filled = new Set(products.map(p => p.category));
-  const paths = ['/', '/all', '/gifts', ...(settings.custom_on === true ? ['/custom'] : []), '/about', '/delivery', '/faq', '/privacy',
+  const paths = ['/', '/all', '/gifts', '/about', '/delivery', '/faq', '/privacy',
     ...categories.filter(c => filled.has(c.slug)).map(c => `/c/${c.slug}`), ...products.filter(p => p.in_stock !== false).map(p => `/p/${encodeURIComponent(p.code)}`)];
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${paths.map(p => `<url><loc>${url.origin}${p}</loc></url>`).join('\n')}\n</urlset>\n`,
     { headers: { 'Content-Type': 'application/xml;charset=utf-8', 'Cache-Control': 'public, max-age=3600' } });
