@@ -9,7 +9,7 @@ const TIMEZONE = 'Asia/Baghdad';
 const CACHE_SECONDS = 600;
 const CHUNK = 30000; // characters; Arabic is 2-3 bytes each, so a chunk stays under 90 KB
 const TOKEN_DAYS = 30;
-const SCRIPT_VERSION = 3; // the launch script had no number. The site reads it and hides what an older script can't do
+const SCRIPT_VERSION = 4; // the launch script had no number. The site reads it and hides what an older script can't do
 const SITE_URL = 'https://qstoreiq.com';
 
 const HEADERS = {
@@ -25,7 +25,7 @@ const HEADERS = {
   // Orders, Searches and PrivateSettings never go into the public catalog.
   Orders: ['order_no', 'created_at', 'status', 'name', 'phone', 'gov', 'area', 'notes', 'gift', 'gift_note', 'items', 'codes', 'pieces',
     'products_total', 'discount', 'delivery', 'gift_fee', 'total', 'lang', 'source', 'campaign', 'updated_at',
-    'token', 'lines', 'social', 'history', 'told', 'team_note'],
+    'token', 'lines', 'social', 'history', 'told', 'team_note', 'deleted_at', 'deleted_by'],
   Searches: ['day', 'term', 'count'],
   PrivateSettings: ['key', 'value', 'note'],
 };
@@ -627,9 +627,9 @@ function checkToken_(token) {
 /* ==================== Admin actions ==================== */
 
 function adminList_(body) {
-  const orders = orders_(), counts = {};
+  const all = orders_(), orders = all.filter(o => !o.deleted_at), counts = {};
   orders.forEach(o => { counts[o.status] = (counts[o.status] || 0) + 1; });
-  const latest = { script: SCRIPT_VERSION, orders: orders.slice(0, ORDERS_SHOWN).map(forList_), counts: counts, numbers: numbers_(orders) };
+  const latest = { script: SCRIPT_VERSION, orders: orders.slice(0, ORDERS_SHOWN).map(forList_), counts: counts, deleted: all.length - orders.length, numbers: numbers_(orders) };
   if (body.only === 'orders') return latest;
   const products = readTable_('Products').rows.map(product_).filter(p => body.includeArchived || p.status !== 'archived').sort(byOrder_);
   return Object.assign(latest, {
@@ -845,12 +845,12 @@ function order_(row) {
   return o;
 }
 
-/** Every order, newest first. returned_before = how many earlier orders with the same phone number came back. */
+/** Every order, newest first, the deleted ones too. returned_before = how many earlier orders with the same phone number came back. */
 function orders_() {
   const list = readTable_('Orders').rows.map(order_).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)), back = {};
   list.forEach(o => {
     const phone = phone_(o.phone);
-    if (!phone) return; // emptied, because the customer asked us to delete their details
+    if (!phone || o.deleted_at) return; // no phone: emptied, because the customer asked us to delete their details
     if (back[phone]) o.returned_before = back[phone];
     if (o.status === 'returned') back[phone] = (back[phone] || 0) + 1;
   });
@@ -874,13 +874,13 @@ function findOrder_(id) {
 /** One spelling for the letters people mix up, like the search on the site. */
 const simple_ = v => digits_(v).toLowerCase().replace(/[\u064B-\u065F\u0670\u0640@]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').trim();
 
-/** The orders that fit: q (name, phone, account, order number or product), status, from and to (days). Newest first. */
+/** The orders that fit: q (name, phone, account, order number or product), status, from and to (days). deleted = only the deleted ones, otherwise none of them. Newest first. */
 function findOrders_(body) {
   const q = simple_(text_(body.q, 100)), words = q.split(/\s+/).filter(String), from = text_(body.from, 10), to = text_(body.to, 10);
   const plain = /^[\d\s()+-]+$/.test(q) ? q.replace(/\D/g, '') : '', number = phone_(plain);
   return orders_().filter(o => {
     const day = o.created_at.slice(0, 10);
-    if ((body.status && o.status !== body.status) || (from && day < from) || (to && day > to)) return false;
+    if (!!o.deleted_at !== !!body.deleted || (body.status && o.status !== body.status) || (from && day < from) || (to && day > to)) return false;
     if (plain) return phone_(o.phone).indexOf(number) >= 0 || o.order_no.replace(/\D/g, '').indexOf(plain) >= 0;
     const text = simple_([o.name, o.phone, o.social, o.order_no, o.items, o.codes].join(' '));
     return words.every(w => text.indexOf(w) >= 0);
@@ -932,6 +932,19 @@ const ORDER_WRITES = {
     if (Object.keys(changes).length) changes.updated_at = now_();
     updateRow_(t, row._row, changes);
     return { order: order_(Object.assign(row, changes)) };
+  },
+
+  /**
+   * Deletes orders, or brings them back. A deleted order leaves the list, the search, the numbers, the Excel file and the reminder.
+   * Its row always stays in the Sheet, with its step, so it comes back exactly as it was.
+   */
+  deleteOrders(body) {
+    const t = readTable_('Orders', ['phone', 'token']), ids = Array.isArray(body.orders) ? body.orders.slice(0, ORDERS_SHOWN) : [];
+    if (t.headers.indexOf('deleted_at') < 0) throw apiError_('not_ready', 'شغّل setup بالسكربت مرة وحدة، وبعدها جرّب');
+    const rows = t.rows.filter(r => ids.some(id => isOrder_(r, id)));
+    if (!rows.length) throw apiError_('not_found', 'ما لگينا الطلب');
+    rows.forEach(r => updateRow_(t, r._row, body.back === true ? { deleted_at: '', deleted_by: '' } : { deleted_at: now_(), deleted_by: who_(body.who) }));
+    return { done: rows.length };
   },
 
   /** An order from a chat or a call, written by the team. The customer already said yes, so it starts as confirmed. No alert. */
@@ -1009,8 +1022,8 @@ function isQuiet_(text) {
 function remind_() {
   const s = privateSettings_(), wait = Number(s.alert_wait_minutes), now = Date.now(), props = PropertiesService.getScriptProperties();
   if (!(wait > 0) || isQuiet_(s.alert_quiet) || now - Number(props.getProperty('LAST_REMINDER') || 0) < 2 * 3600000) return;
-  const waiting = readTable_('Orders', ['created_at', 'status']).rows.map(r => plain_('Orders', r))
-    .filter(o => o.status === 'new' && new Date(o.created_at).getTime() <= now - wait * 60000).map(o => o.created_at).sort();
+  const waiting = readTable_('Orders', ['created_at', 'status', 'deleted_at']).rows.map(r => plain_('Orders', r))
+    .filter(o => o.status === 'new' && !o.deleted_at && new Date(o.created_at).getTime() <= now - wait * 60000).map(o => o.created_at).sort();
   if (!waiting.length) return;
   const oldest = waiting[0], time = oldest.slice(11, 16), day = oldest.slice(0, 10) === now_().slice(0, 10) ? '' : oldest.slice(8, 10) + '/' + oldest.slice(5, 7);
   const rung = askSite_('/api/notify', { kind: 'wait', n: waiting.length, time: time, day: day });

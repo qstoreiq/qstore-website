@@ -14,6 +14,7 @@ const COLORS = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'bri
 const SUBJECTS = ['ورد', 'مناظر', 'حيوانات', 'أشخاص', 'كرتون', 'فن عالمي', 'ديكور'];
 const PHOTO_TAGS = ['final', 'box', 'size', 'close'];
 const STATUS = ['new', 'confirmed', 'packed', 'shipped', 'delivered', 'returned', 'cancelled'];
+const BIN = 'deleted'; // the list of deleted orders. Not a step: an order keeps its step when it is deleted
 const TOKEN_KEY = 'qs_admin_token', LAST_CATEGORY = 'qs_admin_category', WHO_KEY = 'qs_admin_who', CHAT_KEY = 'qs_admin_chat';
 const store = {
   get: k => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -22,7 +23,7 @@ const store = {
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const digits = v => westernDigits(v).replace(/\D/g, '');
 
-let db = null; // {script, products, categories, settings, private_settings, reviews, orders, older, numbers}
+let db = null; // {script, products, categories, settings, private_settings, reviews, orders, older, deleted, numbers}
 const categoryBySlug = slug => db.categories.find(c => c.slug === slug);
 
 /* ==================== Talking to Apps Script ==================== */
@@ -67,7 +68,7 @@ async function api(action, payload = {}, address = APPS_SCRIPT_URL) {
     return run();
   }
 }
-const QUIET = ['adminList', 'uploadPhoto', 'getOrder', 'setOrderStatus', 'editOrder', 'saveChatOrder', 'searchOrders', 'exportOrders']; // these don't change what customers see
+const QUIET = ['adminList', 'uploadPhoto', 'getOrder', 'setOrderStatus', 'editOrder', 'saveChatOrder', 'deleteOrders', 'searchOrders', 'exportOrders']; // these don't change what customers see
 let siteTimer;
 /** Tells our server to fetch the change now. Several quick saves become one request. */
 function refreshSite() {
@@ -749,17 +750,22 @@ function bulkView(el) {
 /* ---------- Orders ---------- */
 
 let loadedAt = 0;
-/** counts = every order by step. The list holds only the newest 300, so the older ones stay a number per step. */
-function keepOrders({ orders, numbers, counts }) {
+/** counts = every order by step, deleted = how many are deleted. The list holds only the newest 300, so the older ones stay a number per step. */
+function keepOrders({ orders, numbers, counts, deleted = 0 }) {
   const older = Object.fromEntries(Object.entries(counts || {}).map(([x, n]) => [x, n - orders.filter(o => o.status === x).length]));
-  Object.assign(db, { orders, numbers, older });
+  Object.assign(db, { orders, numbers, older, deleted });
   loadedAt = Date.now();
 }
-/** Brings new orders and numbers. Nothing typed in other tabs is touched. */
-async function reloadOrders() {
-  keepOrders(await api('adminList', { only: 'orders' }));
-  views.orders.refresh();
-  views.numbers.draw();
+let newest = null;
+/** Brings new orders and numbers. Nothing typed in other tabs is touched. Asked twice, only the newer answer counts: the older one may still hold an order that was deleted since. */
+function reloadOrders() {
+  const mine = newest = api('adminList', { only: 'orders' }).then(answer => {
+    if (mine !== newest) return newest;
+    keepOrders(answer);
+    views.orders.refresh();
+    views.numbers.draw();
+  });
+  return mine;
 }
 async function reloadNow(button) {
   button.disabled = true;
@@ -779,8 +785,25 @@ function since(o) {
 }
 const isStuck = o => rank(o.status) < rank('delivered') && Date.now() - new Date(since(o).length > 16 ? since(o) : `${since(o).replace(' ', 'T')}:00+03:00`) > 3 * 864e5;
 /** The order went on, and nobody told the customer or answered "not now". Orders from before the steps were written down stay quiet. */
-const isUntold = o => o.status !== 'new' && o.history?.length > 0 && o.told !== o.status && rank(o.status) >= rank(o.told || 'new');
-const orderMarks = o => [o.returned_before > 0 && t('a_warn_ret', { r: o.returned_before }), isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) }), isUntold(o) && t('a_not_told')].filter(Boolean);
+const isUntold = o => !o.deleted_at && o.status !== 'new' && o.history?.length > 0 && o.told !== o.status && rank(o.status) >= rank(o.told || 'new');
+/** The day and who did it. Someone may have typed something else into the cell by hand. */
+const goneSince = o => [/^\d{4}-\d\d-\d\d/.test(o.deleted_at) ? t('a_gone', { date: dateWords(o.deleted_at.slice(0, 10)) }) : t('a_bin'), esc(o.deleted_by)].filter(Boolean).join(' · ');
+const orderMarks = o => (o.deleted_at ? [goneSince(o)] : [o.returned_before > 0 && t('a_warn_ret', { r: o.returned_before }), isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) }), isUntold(o) && t('a_not_told')].filter(Boolean));
+
+/** What the team is asked before orders are deleted. It names the ones that are not cancelled, so a real order isn't deleted by mistake. */
+function deleteQuestion(orders) {
+  const real = orders.filter(o => o.status !== 'cancelled'), names = real.slice(0, 6).map(o => `${o.name || o.order_no} (${STATUS.includes(o.status) ? t(`a_st_${o.status}`) : o.status})`);
+  if (real.length > names.length) names.push(t('a_del_others', { n: real.length - names.length }));
+  return t(orders.length === 1 ? 'a_del_ask_one' : 'a_del_ask', { n: orders.length }) + (real.length ? `\n\n${t('a_del_real', { names: names.join(getLang() === 'ar' ? '، ' : ', ') })}` : '');
+}
+/** Deletes orders, or brings them back. Unlike a step this waits for the Sheet, and only then the orders leave the list. → what to tell the team */
+async function moveOrders(orders, back) {
+  const { done } = await api('deleteOrders', { orders: orders.map(orderId), back, who: who() });
+  db.deleted = Math.max(0, db.deleted + (back ? -done : done));
+  views.orders.drop(orders);
+  reloadOrders().catch(() => { loadedAt = 0; }); // the numbers and the counts come from the script
+  return t(back ? 'a_back_done' : 'a_deleted', { n: done });
+}
 
 /* The messages to a customer. The name and number on a gift order belong to the person who gets it, so they are never greeted by name. */
 
@@ -837,10 +860,12 @@ function openOrder(o, onChange) {
   /** One question at a time: who works here, tell the customer, or the next step. */
   function footer() {
     if (naming) return whoChips();
-    const wait = waiting ? ' disabled' : '', back = previous(), undo = back ? `<button type="button" class="link-btn" data-undo${wait}>${t('a_undo')}</button>` : '';
-    if (isUntold(o)) return `<p><b>${t('a_tell', { name: o.gift ? t('a_the_customer') : esc(firstName(o.name)) })}</b></p>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}${contact('primary')}<div class="foot-row"><button type="button" class="link-btn" data-not-now>${t('a_tell_no')}</button>${undo}</div>`;
+    const wait = waiting ? ' disabled' : '', back = previous();
+    if (o.deleted_at) return pill(t('a_back_one'), { attrs: `data-restore${wait}` });
+    const links = (back ? `<button type="button" class="link-btn" data-undo${wait}>${t('a_undo')}</button>` : '') + (db.script >= 4 ? `<button type="button" class="link-btn danger" data-delete${wait}>${t('a_delete')}</button>` : '');
+    if (isUntold(o)) return `<p><b>${t('a_tell', { name: o.gift ? t('a_the_customer') : esc(firstName(o.name)) })}</b></p>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}${contact('primary')}<div class="foot-row"><button type="button" class="link-btn" data-not-now>${t('a_tell_no')}</button>${links}</div>`;
     const path = stepsOf(STEPS), next = path[path.indexOf(o.status) + 1], onWay = STEPS.includes(o.status);
-    return `${onWay && next ? pill(t('a_next', { step: t(`a_st_${next}`) }), { attrs: `data-step="${next}"${wait}` }) : ''}<div class="foot-row">${onWay ? ['returned', 'cancelled'].map(x => `<button type="button" class="chip" data-step="${x}"${wait}>${t(`a_st_${x}`)}</button>`).join('') : ''}${undo}</div>`;
+    return `${onWay && next ? pill(t('a_next', { step: t(`a_st_${next}`) }), { attrs: `data-step="${next}"${wait}` }) : ''}<div class="foot-row">${onWay ? ['returned', 'cancelled'].map(x => `<button type="button" class="chip" data-step="${x}"${wait}>${t(`a_st_${x}`)}</button>`).join('') : ''}${links}</div>`;
   }
   /** The step before this one, or '' at the start. */
   function previous() {
@@ -852,7 +877,7 @@ function openOrder(o, onChange) {
     const page = orderPage(o), marks = orderMarks(o).filter(x => x !== t('a_not_told')), inFoot = foot.contains(document.activeElement);
     body.innerHTML = `<p class="order-head"><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span><small class="num">${when(o.created_at)}</small></p>
       ${marks.map(x => `<p class="notice">${x}</p>`).join('')}${o.team_note ? `<p class="notice"><b>${t('a_team_note')}</b><br>${esc(o.team_note)}</p>` : ''}
-      ${details()}<div class="order-tools">${isUntold(o) ? '' : contact('secondary')}${page ? pill(t('a_order_page'), { kind: 'secondary', href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${db.script >= 2 ? pill(t('a_order_edit'), { kind: 'secondary', attrs: 'data-edit-order' }) : ''}</div>
+      ${details()}<div class="order-tools">${isUntold(o) ? '' : contact('secondary')}${page ? pill(t('a_order_page'), { kind: 'secondary', href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${db.script >= 2 && !o.deleted_at ? pill(t('a_order_edit'), { kind: 'secondary', attrs: 'data-edit-order' }) : ''}</div>
       <h3>${t('step_products')}</h3>${savedLines(o, db.products, db.categories)}${savedSums(o)}<h3>${t('a_steps')}</h3>${timeline()}
       <p class="note">${t('a_source')}: ${[sourceName(o.source || 'direct'), o.campaign && `<bdi>${esc(o.campaign)}</bdi>`].filter(Boolean).join(' · ')}<br>${t('a_order_lang')}: ${t(o.lang === 'en' ? 'a_lang_en' : 'a_lang_ar')}</p>`;
     foot.innerHTML = footer();
@@ -887,6 +912,18 @@ function openOrder(o, onChange) {
     if (goesBack && o.told && rank(o.told) > rank(step)) setTold(step); // so that the question comes again when the order gets there once more
   }
 
+  /** Deletes this order, or brings it back, and closes it. */
+  async function move(back) {
+    if (!back && !confirm(deleteQuestion([o]))) return;
+    waiting++;
+    draw();
+    try {
+      const said = await moveOrders([o], back);
+      d.addEventListener('close', () => toast(said)); // a message inside this drawer would close with it
+      closeDrawer(d);
+    } catch (err) { waiting--; draw(); toast(err.message, 'close'); }
+  }
+
   /** What the team may correct. Products, governorate and money stay as the customer sent them. */
   function edit() {
     const draft = Object.fromEntries(['name', 'phone', 'area', 'notes', 'social', 'team_note'].map(k => [k, String(o[k] ?? '')])), before = { ...draft };
@@ -906,6 +943,8 @@ function openOrder(o, onChange) {
     if (step) setStep(step);
     else if (name !== undefined) { keepName(name); const chosen = naming; naming = ''; setStep(chosen); }
     else if (e.target.closest('[data-undo]')) setStep(previous());
+    else if (e.target.closest('[data-delete]')) move(false);
+    else if (e.target.closest('[data-restore]')) move(true);
     else if (e.target.closest('[data-not-now]')) setTold(o.status);
     else if (e.target.closest('[data-tell]')) {
       if (o.gift) copyText(orderText(o), t('a_message_copied'));
@@ -928,14 +967,15 @@ const inArabic = (key, value) => (key === 'status' ? STATUS.includes(value) && t
 
 function ordersView(el) {
   const filter = { status: '', limit: 30, q: '', from: '', to: '' };
-  let found = null, turn = 0, timer, file = null; // found = the script's answer {orders, total, status, key}; null = the newest orders, which are already here
-  const shown = () => found?.orders || db.orders, older = () => Object.values(db.older).reduce((a, b) => a + b, 0);
+  let found = null, turn = 0, timer, file = null, chosen = null; // found = the script's answer {orders, total, status, bin, key}; null = the newest orders, which are already here. chosen = the orders that are ticked, null = nobody is choosing
+  const shown = () => found?.orders || db.orders, older = () => Object.values(db.older).reduce((a, b) => a + b, 0), inBin = () => found?.bin === true; // the list on the screen, not the one that is still on its way
+  const listed = () => shown().filter(o => inBin() || !filter.status || o.status === filter.status), isChosen = o => chosen.some(x => sameOrder(x, o));
   /** What is searched for, or null when nothing is typed and no day is chosen. */
   const words = () => { const { q, from, to } = filter, text = q.trim(); return text.length > 1 || from || to ? { q: text.length > 1 ? text : '', from, to } : null; };
   /** Everything that was found is here, so another step needs no new question. */
   const isWhole = x => !x.status && x.total <= x.orders.length;
 
-  const card = (o, i) => `<article class="order" data-no="${esc(o.order_no)}"><button type="button" class="order-open" data-order="${i}">
+  const card = (o, i) => `<article class="order" data-no="${esc(o.order_no)}"><button type="button" class="order-open" data-order="${i}"${chosen ? ` aria-pressed="${isChosen(o)}"` : ''}>
     <span class="order-head"><b><bdi dir="ltr">${esc(o.order_no)}</bdi></b><small class="num">${when(o.created_at)}</small></span>
     <span class="order-head"><span><b>${esc(o.name)}</b> · ${esc(govName(o.gov))}</span><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span></span>
     <span class="num">${t('kit_pieces')}: ${Number(o.pieces) || 0} · <b>${formatPrice(o.total)}</b>${o.gift ? ` · ${t('a_order_gift')}` : ''}</span>
@@ -944,32 +984,45 @@ function ordersView(el) {
 
   /** The numbers beside the steps are left out while only a part of what was found is here. */
   function drawFilter() {
-    const some = words() ? found?.orders || [] : db.orders, known = !words() || (found && isWhole(found));
+    const some = words() ? found?.orders || [] : db.orders, known = !words() || (found && isWhole(found) && !inBin());
     const count = x => (x ? some.filter(o => o.status === x).length : some.length) + (words() ? 0 : x ? db.older[x] || 0 : older());
-    el.querySelector('.chips').innerHTML = [['', t('all')], ...stepsOf(STATUS).map(x => [x, t(`a_st_${x}`)])].map(([x, name]) => `<button type="button" class="chip" data-filter="${x}" aria-pressed="${x === filter.status}">${name}${known ? ` <span class="num">${count(x)}</span>` : ''}</button>`).join('');
+    const chip = (x, name, n) => `<button type="button" class="chip" data-filter="${x}" aria-pressed="${x === filter.status}">${name}${n === '' ? '' : ` <span class="num">${n}</span>`}</button>`;
+    el.querySelector('.chips').innerHTML = [['', t('all')], ...stepsOf(STATUS).map(x => [x, t(`a_st_${x}`)])].map(([x, name]) => chip(x, name, known ? count(x) : '')).join('')
+      + (db.deleted || filter.status === BIN ? chip(BIN, t('a_bin'), words() ? '' : db.deleted) : '');
+  }
+  /** Deleting several at once. "Select all" is there only where the list is one kind of order: never beside every order of the shop. */
+  function drawTools() {
+    if (!(db.script >= 4)) return; // the script in Google can't delete yet
+    const link = (what, text, cls = '') => `<button type="button" class="link-btn ${cls}" data-pick="${what}">${text}</button>`, all = listed(), cancelled = all.filter(o => o.status === 'cancelled').length;
+    const start = [!inBin() && !words() && cancelled > 0 && link('cancelled', t('a_del_cancelled', { n: cancelled }), 'danger'), all.length > 0 && link('start', t(inBin() ? 'a_back_pick' : 'a_del_pick'))];
+    const going = [all.length > 0 && (inBin() || words() || filter.status === 'cancelled') && link('all', t('a_pick_all')), link('stop', t('a_pick_stop'))];
+    el.querySelector('.pick-tools').innerHTML = (inBin() ? `<p class="note">${t('a_bin_note')}</p>` : '') + (chosen ? going : start).filter(Boolean).join('');
+    el.querySelector('.pick-bar').innerHTML = chosen ? saveBar(t(inBin() ? 'a_back_n' : 'a_del_n', { n: chosen.length })) : '';
+    if (chosen) el.querySelector('.pick-bar [data-save]').disabled = !chosen.length;
   }
   function drawList() {
-    const all = shown(), some = all.flatMap((o, i) => (!filter.status || o.status === filter.status ? [card(o, i)] : [])), rest = found ? found.total - all.length : filter.status ? 0 : older();
+    const all = shown(), some = listed().map(o => card(o, all.indexOf(o))), rest = found ? found.total - all.length : filter.status ? 0 : older();
     const box = el.querySelector('.orders');
     box.removeAttribute('aria-busy');
     box.innerHTML = (some.length ? some.slice(0, filter.limit).join('') : emptyState(t('a_no_orders')))
       + (some.length > filter.limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : rest > 0 ? `<p class="note">${t('a_newest', { n: all.length, all: all.length + rest })}</p>` : '');
     say(found && words() ? t('search_count', { n: found.total }) : '');
     drawFilter();
+    drawTools();
   }
 
   /** Shows what fits the words, the days and the step. This phone holds only the newest 300 orders, so the script looks through all of them. again = also when the answer is already here. */
   async function update(again = false) {
     clearTimeout(timer);
     dropFile();
-    const mine = ++turn, asked = words(), key = JSON.stringify(asked);
-    if (!asked && !(db.older[filter.status] > 0)) found = null;
+    const mine = ++turn, asked = words(), bin = filter.status === BIN, key = JSON.stringify([asked, bin]);
+    if (!asked && !bin && !(db.older[filter.status] > 0)) found = null;
     else if (again || found?.key !== key || !(isWhole(found) || found.status === filter.status)) {
-      const look = async status => ({ ...await api('searchOrders', { ...asked, status }), status, key });
+      const look = async status => ({ ...await api('searchOrders', { ...asked, ...(bin ? { deleted: true } : { status }) }), status, bin, key });
       say(t('a_finding'));
       el.querySelector('.orders').setAttribute('aria-busy', 'true');
       try {
-        let answer = await look(asked ? '' : filter.status); // first without the step: when everything fits here, the steps can be changed at once
+        let answer = await look(asked && !bin ? '' : filter.status); // first without the step: when everything fits here, the steps can be changed at once
         if (mine === turn && filter.status && answer.status !== filter.status && !isWhole(answer)) answer = await look(filter.status);
         if (mine !== turn) return; // something else was typed since
         found = answer;
@@ -982,6 +1035,16 @@ function ordersView(el) {
   }
   const changed = () => { filter.limit = 30; update(); };
 
+  /** These orders were deleted or brought back: they leave the list that is open. */
+  function drop(orders) {
+    const stay = o => !orders.some(x => sameOrder(x, o));
+    if (found) { const left = found.orders.filter(stay); Object.assign(found, { total: found.total - (found.orders.length - left.length), orders: left }); }
+    db.orders = db.orders.filter(stay);
+    if (chosen) chosen = chosen.filter(stay);
+    if (!chosen?.length) chosen = null;
+    drawList();
+  }
+
   function draw() {
     const day = (name, label) => `<div class="field"><label for="order-${name}">${label}</label><input id="order-${name}" type="date" data-day="${name}" value="${filter[name]}"></div>`;
     el.innerHTML = `<div class="view-head"><h1 class="title">${t('a_orders')}</h1><button type="button" class="back-pill" data-reload>${t('a_reload')}</button></div>
@@ -989,7 +1052,7 @@ function ordersView(el) {
       <label class="field order-find"><span class="sr-only">${t('a_find')}</span><input type="search" enterkeyhint="search" autocomplete="off" maxlength="100" placeholder="${t('a_find')}" value="${esc(filter.q)}"></label>
       <details class="more-fields"${el.querySelector('details[open]') ? ' open' : ''}><summary>${t('a_dates_excel')}</summary><div class="two">${day('from', t('a_from'))}${day('to', t('a_to'))}</div>
         ${pill(t('a_xlsx'), { kind: 'secondary', cls: 'pill-wide', attrs: 'data-excel' })}<p class="note">${t('a_xlsx_note')}</p><div class="excel-file" role="status"></div></details>
-      <p class="search-note" role="status"></p>` : ''}<div class="chips"></div><div class="orders"></div>`;
+      <p class="search-note" role="status"></p>` : ''}<div class="chips"></div>${db.script >= 4 ? '<div class="pick-tools"></div>' : ''}<div class="orders"></div><div class="pick-bar"></div>`;
     update();
   }
 
@@ -1006,7 +1069,7 @@ function ordersView(el) {
     button.disabled = true;
     box.textContent = t('a_xlsx_wait');
     try {
-      const { columns, rows } = await api('exportOrders', { ...words(), status: filter.status });
+      const { columns, rows } = await api('exportOrders', { ...words(), ...(filter.status === BIN ? { deleted: true } : { status: filter.status }) });
       if (mine !== turn) return; // another search since: this file would hold the wrong orders
       if (!rows.length) { box.textContent = t('a_no_orders'); return; }
       const name = `QStore-${new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10)}.xlsx`; // Baghdad's day
@@ -1026,10 +1089,19 @@ function ordersView(el) {
     });
     d.addEventListener('close', () => el.querySelector(`[data-order="${shown().findIndex(x => sameOrder(x, o))}"]`)?.focus({ preventScroll: true })); // the button that opened it was drawn again
   }
+  /** Deletes what is ticked, or brings it back. Meanwhile nothing else can be ticked. After "no" the ticks stay, so one can be taken out. */
+  async function moveChosen() {
+    const back = inBin();
+    if (!chosen?.length || (!back && !confirm(deleteQuestion(chosen)))) return;
+    el.inert = true;
+    await saving(el.querySelector('.pick-bar'), async () => toast(await moveOrders(chosen, back)));
+    el.inert = false;
+  }
   /** From a tapped alert or the chat form: opens that order, or with no number shows every order that waits. */
   function find(no) {
     const at = db.orders.findIndex(o => o.order_no === no);
     Object.assign(filter, { status: no ? '' : 'new', limit: Math.max(30, at + 1), q: '', from: '', to: '' });
+    chosen = null;
     draw();
     if (!no) return;
     if (at < 0) { el.querySelector('.orders').insertAdjacentHTML('afterbegin', `<p class="notice" role="status">${t('a_order_late')}</p>`); return; }
@@ -1045,9 +1117,23 @@ function ordersView(el) {
   });
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.type === 'search') { e.target.blur(); changed(); } });
   el.addEventListener('click', e => {
-    const hit = q => e.target.closest(q), order = hit('[data-order]'), chip = hit('[data-filter]');
-    if (order) open(shown()[order.dataset.order]);
-    else if (chip) { filter.status = chip.dataset.filter; changed(); }
+    const hit = q => e.target.closest(q), order = hit('[data-order]'), chip = hit('[data-filter]'), pick = hit('[data-pick]')?.dataset.pick;
+    if (order && chosen) {
+      const o = shown()[order.dataset.order];
+      chosen = isChosen(o) ? chosen.filter(x => !sameOrder(x, o)) : [...chosen, o];
+      order.setAttribute('aria-pressed', isChosen(o));
+      drawTools();
+    } else if (order) open(shown()[order.dataset.order]);
+    else if (chip) {
+      if ((filter.status === BIN) !== (chip.dataset.filter === BIN)) chosen = null; // what is ticked to be deleted isn't brought back, and the other way round
+      filter.status = chip.dataset.filter;
+      changed();
+    } else if (pick === 'cancelled') {
+      chosen = listed().filter(o => o.status === 'cancelled');
+      drawList();
+      setTimeout(moveChosen, 50); // first the ticks are drawn, then the question stands above them
+    } else if (pick) { chosen = pick === 'stop' ? null : pick === 'start' ? [] : [...chosen, ...listed().filter(o => !isChosen(o))]; drawList(); }
+    else if (hit('[data-save]')) moveChosen();
     else if (hit('[data-more]')) { filter.limit += 30; drawList(); }
     else if (hit('[data-again]')) update();
     else if (hit('[data-excel]')) excel(hit('[data-excel]'));
@@ -1055,7 +1141,7 @@ function ordersView(el) {
     else if (hit('[data-reload]')) reloadNow(hit('[data-reload]'));
   });
   draw();
-  return { draw, find, refresh: () => update(true) };
+  return { draw, find, drop, refresh: () => update(true) };
 }
 
 /* ---------- An order from a chat or a call ---------- */

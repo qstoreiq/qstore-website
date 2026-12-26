@@ -41,7 +41,7 @@ The shop is live on <https://qstoreiq.com>. Your admin page is <https://qstoreiq
 - [ ] 1. Confirm your email for the domain, if you haven't: open Cloudflare's email and press the link. Without it the domain stops working.
 - [ ] 2. Switch the alert on, on every phone of the team (part 10).
 - [ ] 3. Write the names of the team in the admin > **المزيد > الإعدادات > التنبيهات والفريق**. Then every order shows who changed what.
-- [ ] 4. Make one test order on the real address: the phones ring, and WhatsApp shows the photo above the text. Then change the order to **ملغي**.
+- [ ] 4. Make one test order on the real address: the phones ring, and WhatsApp shows the photo above the text. Then open the order and tap **احذف**.
 - [ ] 5. Add products with clean photos. A category without products looks empty.
 - [ ] 6. Do the iPhone test (part 6). Ask a friend to do the Android one (part 7).
 - [ ] 7. Save your Instagram link: admin > **المزيد > الإعدادات > رابط الإنستغرام**.
@@ -134,7 +134,7 @@ Open <https://qstoreiq.com>.
 - [ ] 6. Tap **أضف للسلة** and open **السلة**. The total is the same as on the product page.
 - [ ] 7. Tap **كمّل لبيانات التوصيل** and fill in the form. The screen doesn't zoom in when you tap a box.
 - [ ] 8. Tap **أرسل الطلب بالواتساب**. WhatsApp opens to **your** number with the order in Arabic and the right total. Wait up to 10 seconds: the photo shows above the text.
-- [ ] 9. Don't send it. The phones with the alert ring anyway, and the order is in the admin > **الطلبات**. Open it and tap **ملغي**.
+- [ ] 9. Don't send it. The phones with the alert ring anyway, and the order is in the admin > **الطلبات**. Open it and tap **احذف**.
 - [ ] 10. Menu > **English**: the page flips and stays English when you open it again. Then send a product link to yourself in WhatsApp: its photo, name and price show.
 
 ## 7. Test on an Android
@@ -184,6 +184,9 @@ Admin > **الطلبات**. The newest order stands on top. Tap it to open it. A
 - **عدّل المعلومات** corrects the name, phone, address, account and notes. It also holds a note that only the team sees.
 - **An order from a chat or a call:** tap **طلب من محادثة**. Paste the customer's message, check what was filled in, add the products and save.
 - **A gift:** the number in the order belongs to the person who gets the gift. So the button copies the message, and you paste it in the chat with the buyer.
+- **Delete cancelled and test orders:** **احذف الملغية** deletes all the cancelled ones at once. For tests: **حدّد للحذف**, tick them, then **احذف المحدد**. Or open one order and tap **احذف** at the bottom. The question names every order that isn't cancelled: read the names before you say yes.
+- **Deleted by mistake?** Tap **المحذوفة**, the last button in the row of steps, open the order and tap **رجّعه للطلبات**. It comes back as it was.
+- **What deleting does:** the order leaves the list, the numbers, the search, Excel and the reminder. Its row stays in the Sheet, so don't delete rows there.
 - **An old order:** write a name, phone, account, order number or product in the search box. Days and the Excel file are under **التاريخ وإكسل**. The file holds names and phones: keep it inside the team.
 - **"انتبه: هذا الرقم رجّع طلبات قبل"** means that the same number sent back an order before. It is only a warning, and the customer never sees it.
 - **Customers can't follow their order.** Their link shows only the products, photos and prices. To show the steps one day: **المزيد > الإعدادات > المتجر**. Then the team has to change the step of every order in time.
@@ -238,7 +241,7 @@ Don't rename the Sheet, its tabs or the first row: the shop finds everything by 
 
 When a customer asks for it, and the order is finished:
 
-1. Admin > **الطلبات**: search the phone number and write down the order numbers.
+1. Admin > **الطلبات**: search the phone number and write down the order numbers. Then tap **المحذوفة**, if it is there, and do the same: a normal search leaves out deleted orders, and their rows still hold the details.
 2. In the Sheet, tab `Orders`, find each number (⌘F). In its row, empty these cells: `name`, `phone`, `social`, `area`, `notes`, `gift_note`, `team_note`. Don't delete the row, because your numbers need the amounts.
 3. Delete the chat with the customer, and Excel files that hold the order.
 4. The nightly copies still have the details. After 14 nights they go to Drive's bin by themselves, and Google empties the bin 30 days later. The privacy page says the same: about a month and a half.
