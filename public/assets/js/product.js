@@ -7,6 +7,7 @@ import { daysText, faq, parcelPromise } from './content.js';
 import { pixel } from './track.js';
 import { startPage, icon, pill, heart, copyText, toast, productUrl, categoryUrl, tileStyle, categoryOf, frame, priceHtml, offerTag, outLink, phoneText,
   sizeText, stepList, stepper, questions, reviewCard, productGrid, emptyState, whatsappPill } from './ui.js';
+import { figureSlot, placeFigure } from './figure.js';
 
 const code = decodeURIComponent(location.pathname.slice(3)).trim().toUpperCase();
 const FRAMED = ['paint-by-numbers', 'diamond-painting']; // every painting we sell comes on a wooden frame
@@ -97,7 +98,7 @@ function render(main, { settings, products, all, reviews = [] }) {
       ${addons.length ? `<div class="box"><b>${t('complete_kit')}</b>${addons.map(a => `<label class="addon" style="${tileStyle(categoryOf(a)?.color)}"><input type="checkbox" value="${esc(a.code)}"${extras.includes(a.code) ? ' checked' : ''}>${frame(a.photos?.[0], a.category, { sizes: '56px', widths: [200] })}<span>${esc(pick(a, 'name'))}</span><b>${formatPrice(lowPrice(a))}</b></label>`).join('')}</div>` : ''}`}
       ${block(t('in_box'), (inBox.length ? `<ul class="ticks">${inBox.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '')
         + (FRAMED.includes(p.category) ? `<p><b>${t('frame_included')}</b></p>` : '') + (missing.length ? `<p>${t('not_included', { items: missing.map(esc).join('، ') })}</p>` : ''))}
-      ${block(t('make_title'), (steps.length ? stepList(steps) : '') + video)}
+      ${block(t('make_title'), figureSlot(p.category, steps.length ? stepList(steps) : '') + video)}
       ${block(t('description'), desc && `<p class="pre">${esc(desc)}</p>`)}
       ${safety ? `<p class="safety"><b>${t('safety')}:</b> ${esc(safety)}</p>` : ''}
       <div class="row">${whatsappPill('secondary', t('ask_whatsapp'), `هلا، أريد أستفسر عن: ${about}`)}<button type="button" class="link-btn" data-share>${t('share')}</button></div>
@@ -129,6 +130,7 @@ function render(main, { settings, products, all, reviews = [] }) {
   const show = () => { showPrice(); showQty(); showShip(); };
   show();
   wireGallery(main);
+  placeFigure(main, { late: true });
 
   /** Adds the chosen size, quantity and ticked extras. → false when a size is still missing. */
   const buy = () => {

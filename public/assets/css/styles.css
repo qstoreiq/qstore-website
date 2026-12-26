@@ -311,6 +311,44 @@ figure { margin: 0; }
 .steps3 li::before { margin: 0; }
 @media (min-width: 700px) { .steps3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; } .filters-row select { max-width: none; } }
 
+/* The picture that explains a craft (figure.js). Frame, pots and line are the ones of the home page. */
+.figure { display: grid; gap: 12px; touch-action: manipulation; }
+.figure > * { min-width: 0; }
+.figure .art { display: flex; flex-direction: column; max-width: 440px; }
+.figure .art-frame { position: relative; overflow: hidden; aspect-ratio: 5 / 4; cursor: pointer; }
+.figure .art-frame > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.figure .pots { min-height: 46px; }
+.figure.is-over .pots { order: 1; gap: min(22px, 5vw); }
+@media (max-width: 359px) { .figure .text-link .icon { display: none; } .figure .play { font-size: .9rem; } }
+.figure .play { min-height: 28px; }
+.tool::before { display: none; }
+.tool > * { display: block; width: 42px; height: 42px; transition: translate .15s ease-out; }
+.tool[aria-pressed="true"] > * { translate: 0 -7px; }
+.figure .pot { border-radius: 14px; }
+.figure .pot:focus-visible { outline-offset: -2px; }
+.figure .is-next { box-shadow: inset 0 0 0 2px var(--brand); }
+.steps3 li::before { transition: background-color .2s ease-out, color .2s ease-out; }
+.steps3 .is-now::before { background: var(--brand); color: #fff; }
+/* On a department page it stands in the head: on phones under the name, on wide screens beside it. */
+.cat-top { display: flex; align-items: center; justify-content: space-between; }
+.crumb-down .icon { rotate: none; }
+.has-figure .figure { margin-block-start: 12px; }
+@media (max-width: 899px) {
+  .has-figure .steps3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .has-figure .steps3 li { display: block; font-size: .92rem; line-height: 1.5; text-align: center; }
+  .has-figure .steps3 li::before { width: 32px; height: 32px; margin: 0 auto 6px; font-size: 1rem; }
+}
+@media (min-width: 900px) {
+  .has-figure .wrap { display: grid; grid-template: "top art" auto "words art" 1fr "how art" 1.4fr / minmax(0, 1fr) minmax(0, 420px); column-gap: 60px; padding-block: 12px 22px; }
+  .has-figure .figure { display: contents; }
+  .has-figure .art { grid-area: art; margin-block-start: 14px; }
+  .has-figure .steps3 { grid-template-columns: 1fr; gap: 14px; margin-block-start: 26px; }
+  .cat-top { grid-area: top; }
+  .crumb-down { display: none; }
+  .cat-words { grid-area: words; align-self: end; }
+  .figure-how { grid-area: how; }
+}
+
 /* ===== 10. Product ===== */
 .product { display: grid; gap: 14px; padding-block: 12px 24px; }
 .product > *, .product-info { min-width: 0; }

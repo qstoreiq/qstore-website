@@ -4,12 +4,14 @@ import { t, pick, formatPrice } from './i18n.js';
 import { newestFirst, recommended, searchProducts, withCategory, items, lowPrice, bandLimits, bandOf, esc } from './data.js';
 import { list } from './pricing.js';
 import { startPage, icon, pill, tileStyle, productGrid, stepList, outLink, emptyState, whatsappPill, openDrawer, categoryOf, sizeText } from './ui.js';
+import { hasFigure, prepareFigure, figureSlot, placeFigure } from './figure.js';
 
 const slug = location.pathname.startsWith('/c/') ? decodeURIComponent(location.pathname.slice(3)) : '';
 const link = new URLSearchParams(location.search);
 const PAGE = 24, NONE = { tag: '', size: '', difficulty: '', price: '', who: '' };
 const filter = { ...NONE, query: '', sort: 'best', price: link.get('price') || '', who: link.get('who') || '' }; // survives a language switch
 let limit = PAGE;
+prepareFigure(slug);
 
 const SORTS = {
   best: recommended,
@@ -34,7 +36,8 @@ function render(main, { categories, products, settings }) {
   }
   const all = products.filter(p => !category || p.category === slug).map(p => withCategory(p, categoryOf(p)));
   const title = category ? pick(category, 'name') : t('all_products'), blurb = category ? pick(category, 'blurb') : '';
-  const limits = bandLimits(settings), steps = category ? items(pick(category, 'steps')) : [];
+  const limits = bandLimits(settings), steps = category ? items(pick(category, 'steps')) : [], figure = Boolean(category) && hasFigure(slug);
+  const how = steps.length ? `${stepList(steps)}${outLink(t('watch_how'), category.video_url)}` : '';
   document.title = `${title} | QStore`;
 
   // One line per filter: which values the products really have, how to name them, and the test.
@@ -51,15 +54,17 @@ function render(main, { categories, products, settings }) {
   const chip = (k, v) => `<button type="button" class="chip" data-k="${k}" data-v="${esc(v)}" aria-pressed="${filter[k] === v}">${v ? filters[k].name(v) : t('all')}</button>`;
   const tags = filters.tag.values;
 
-  main.innerHTML = `<div class="cat-head" style="${tileStyle(category?.color)}"><div class="wrap">
-      <a class="crumb" href="/#categories">${icon('arrow', 'flip')}${t('all_categories')}</a><h1 class="title">${esc(title)}</h1>${blurb ? `<p>${esc(blurb)}</p>` : ''}</div></div>
-    ${all.length ? `<div class="filters"><div class="wrap">
+  const crumb = `<a class="crumb" href="/#categories">${icon('arrow', 'flip')}${t('all_categories')}</a>`, words = `<h1 class="title">${esc(title)}</h1>${blurb ? `<p>${esc(blurb)}</p>` : ''}`;
+  main.innerHTML = `<div class="cat-head${figure ? ' has-figure' : ''}" style="${tileStyle(category?.color)}"><div class="wrap">
+      ${figure ? `<div class="cat-top">${crumb}${all.length ? `<a class="crumb crumb-down" href="#products">${t('step_products')}${icon('down')}</a>` : ''}</div><div class="cat-words">${words}</div><h2 class="sr-only">${t('make_title')}</h2>${figureSlot(slug, how && `<div class="figure-how">${how}</div>`)}` : crumb + words}</div></div>
+    ${all.length ? `<div class="filters" id="products"><div class="wrap">
       <div class="filters-row"><label class="field"><span class="sr-only">${t('search')}</span><input type="search" enterkeyhint="search" autocomplete="off" placeholder="${t('search_ph')}" value="${esc(filter.query)}"></label>
         <label class="field"><span class="sr-only">${t('sort')}</span><select>${Object.keys(SORTS).map(k => `<option value="${k}"${k === filter.sort ? ' selected' : ''}>${t(`sort_${k}`)}</option>`).join('')}</select></label>
         ${useful.length ? `<button type="button" class="chip" data-open-filters>${icon('sliders')}${t('filter')}</button>` : ''}</div>
       ${tags.length ? `<div class="chips" data-tags>${['', ...tags].map(v => chip('tag', v)).join('')}</div>` : ''}</div></div>` : ''}
     <div class="wrap"><div class="wrap-chips picked"></div><p class="count" role="status"></p><h2 class="sr-only">${t('step_products')}</h2><div class="results"></div></div>
-    ${steps.length ? `<section class="section"><div class="wrap"><div class="section-head"><h2 class="title">${t('make_title')}</h2></div>${stepList(steps)}${outLink(t('watch_how'), category.video_url)}</div></section>` : '<div class="section"></div>'}`;
+    ${how && !figure ? `<section class="section"><div class="wrap"><div class="section-head"><h2 class="title">${t('make_title')}</h2></div>${how}</div></section>` : '<div class="section"></div>'}`;
+  placeFigure(main, { see: all.length ? '#products' : '' });
 
   const find = q => main.querySelector(q), picked = find('.picked'), results = find('.results');
   const found = () => searchProducts(all, filter.query).filter(p => Object.keys(filters).every(k => !filter[k] || filters[k].test(p, filter[k])));

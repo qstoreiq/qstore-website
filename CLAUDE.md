@@ -44,6 +44,7 @@ This is a separate project from "QStore Stock" (the inventory app described in a
   - `admin-orders.js`: reads the phone, governorate, name and address out of a customer's message, and writes the Excel file. `orderPhone()` and `tidySize()` are the same as `phone_()` and `tidySize_()` in Code.gs. Only the admin loads it
   - `admin-alert.js`: switches the alert on and off for this one phone
   - `home.js`, `category.js`, `product.js`, `quiz.js`, `gifts.js`, `page.js`, `notfound.js`: one per page
+  - `figure.js` + `figures/<slug>.js`: the picture a visitor finishes by tapping, at the top of a department page (`placeFigure()` in `category.js`) and under "شلون تسويها؟" on a product page. A page loads only its own. `figures/draw.js` holds the seven colors and the shared drawing tools. The three steps under it come from the Sheet; a figure only lights them. A new one: add `figures/<slug>.js` and its slug to `READY`. The minaret on the home page is a separate copy inside `index.html`
 - `public/_headers`: how long phones keep fonts and pictures
 - `index.html`, `category.html`, `product.html`, `admin.html`, `404.html` in the root: only send the old GitHub address to the new one. The shop is in `public/`
 - `worker/index.js`: catalog copy, link previews (`/p/`, `/c/`, `/o/`), photos (`/img/`), orders, one order for its own page (`/api/o/`: kept 30 seconds, 30 a minute per address), orders Google didn't save in time (KV `late:`), missed searches, sitemap, redirects of old addresses
