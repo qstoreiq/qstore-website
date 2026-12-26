@@ -160,6 +160,9 @@ export function withCategory(p, category = {}) {
 /** "a | b | c" → ['a', 'b', 'c'] */
 export const items = text => String(text || '').split(/[|\n]/).map(x => x.trim()).filter(Boolean);
 
+/** The departments for menus and lists: only those that have products, sold out or not. The address of an empty one still works. */
+export const filled = ({ categories, all }) => categories.filter(c => all.some(p => p.category === c.slug));
+
 export const prices = p => (p.options?.length ? p.options.map(o => o.price) : [p.price_iqd]);
 export const lowPrice = p => Math.min(...prices(p));
 export const available = p => p.in_stock !== false;

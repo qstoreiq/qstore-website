@@ -35,7 +35,7 @@ This is a separate project from "QStore Stock" (the inventory app described in a
 - `public/assets/js/`
   - `config.js`: Apps Script URL, site address, fallback contact
   - `i18n.js`: all UI strings, `t()`, `pick()`, `formatPrice()`, language switch (event `qs:lang`)
-  - `data.js`: catalog loading, image addresses (only place), `withCategory()` (a product inherits from its category), search + Arabic normalization, favorites, price bands, line drawings, `cleanPhone()`, `cleanSocial()` (the same as `social_()` in Code.gs)
+  - `data.js`: catalog loading, image addresses (only place), `withCategory()` (a product inherits from its category), `filled()` (menus and lists skip a department without products), search + Arabic normalization, favorites, price bands, line drawings, `cleanPhone()`, `cleanSocial()` (the same as `social_()` in Code.gs)
   - `pricing.js`: `quote()` and the formats of delivery prices, days and offers
   - `content.js`: sentences built from Settings (delivery, days, opening the parcel, FAQ), and what the cart, the order page and the admin share: `sumRows()`, `savedSums()`, `savedLines()`, `orderNumber()`, `newToken()`, `orderParts()` (what is saved about the products), the steps of an order
   - `ui.js`: header, footer, menu, cards, drawer, toast, `startPage()`, `stepper()`, favorites, search overlay

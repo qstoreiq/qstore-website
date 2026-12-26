@@ -1,7 +1,7 @@
 // Home page. The hero and the four short points are already in index.html, so they never wait for the catalog.
 import './cart.js';
 import { t, pick, formatPrice } from './i18n.js';
-import { newestFirst, available, bandLimits, bandOf, img, esc } from './data.js';
+import { newestFirst, available, filled, bandLimits, bandOf, img, esc } from './data.js';
 import { list, byPlace } from './pricing.js';
 import { faq, dateWords } from './content.js';
 import { startPage, icon, pill, categoryTile, productGrid, reviewCard, questions, outLink, offerTitle, syncText, QMAN } from './ui.js';
@@ -52,7 +52,7 @@ function gifts(products, limits) {
   return bands && section(t('gifts_title'), `<div class="bands">${bands}</div>`);
 }
 
-function render(root, { settings: s, categories, products, reviews = [] }) {
+function render(root, { settings: s, categories, products, all, reviews = [] }) {
   document.querySelectorAll('main [data-s]').forEach(el => syncText(el, s, el.dataset.s));
   document.querySelector('.trust').innerHTML = trust(s);
   namePots();
@@ -64,7 +64,7 @@ function render(root, { settings: s, categories, products, reviews = [] }) {
   document.querySelector('[data-best]').href = best.length ? '#best' : '#categories';
 
   root.innerHTML = offer(s)
-    + section(t('what_today'), `<div class="cats">${categories.map(categoryTile).join('')}</div>`, { id: 'categories' })
+    + section(t('what_today'), `<div class="cats">${filled({ categories, all }).map(categoryTile).join('')}</div>`, { id: 'categories' })
     + (best.length ? section(t('best_sellers'), productGrid(best), { more: link(t('see_all'), '/all'), id: 'best' }) : '')
     + `<section class="section reveal"><div class="wrap"><div class="quiz-card"><img src="${QMAN}" alt="Qman" width="280" height="280" loading="lazy"><div><h2 class="title">${t('quiz_title')}</h2><p>${t('quiz_sub')}</p>${pill(t('quiz_start'), { attrs: 'data-quiz' })}</div></div></div></section>`
     + section(t('how_title'), `<ol class="how">${[1, 2, 3].map(n => `<li data-n="${n}"><b>${t(`how_${n}`)}</b><span>${t(`how_${n}_text`)}</span></li>`).join('')}</ol>${s.how_video_url ? `<p class="after">${outLink(t('watch_how'), s.how_video_url)}</p>` : ''}`)

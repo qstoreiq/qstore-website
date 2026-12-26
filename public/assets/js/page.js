@@ -1,7 +1,7 @@
 // /about, /delivery, /faq, /privacy. Prices, days, phone, address and story come from Settings.
 import './cart.js';
 import { t, pick, getLang } from './i18n.js';
-import { esc } from './data.js';
+import { esc, filled } from './data.js';
 import { deliverySentence, daysSentence, parcelPromise, faq } from './content.js';
 import { startPage, icon, phoneText, shopPhone, questions, whatsappPill, categoryUrl } from './ui.js';
 
@@ -12,11 +12,11 @@ const bullets = lines => `<ul>${lines.filter(Boolean).map(x => `<li>${phoneText(
 const PAGES = {
   about: {
     title: () => t('about_us'),
-    body: ({ settings: s, categories }) => {
+    body: ({ settings: s, categories, all }) => {
       const phone = shopPhone(s), points = [1, 2, 3, 4].map(n => [pick(s, `trust_${n}_title`), pick(s, `trust_${n}_text`)]).filter(([a]) => a);
       return `<p class="slogan">${t('story_title')}</p>${pick(s, 'story') ? `<p>${esc(pick(s, 'story'))}</p>` : ''}
         ${part(L('شنو نسوي؟', 'What we do'), L('نوفّر عدد كاملة لأشياء تسويها بإيدك، ونوصلها لباب بيتك.', 'We sell complete kits for things you make by hand, delivered to your door.'))}
-        <div class="jump">${categories.map(c => `<a class="chip" href="${categoryUrl(c)}">${esc(pick(c, 'name'))}</a>`).join('')}</div>
+        <div class="jump">${filled({ categories, all }).map(c => `<a class="chip" href="${categoryUrl(c)}">${esc(pick(c, 'name'))}</a>`).join('')}</div>
         ${points.length ? part(L('شلون نشتغل', 'How we work'), bullets(points.map(([a, b]) => (b ? `${a}: ${b}` : a)))) : ''}
         ${part(t('contact_us'), bullets([pick(s, 'address') && `${t('address')}: ${pick(s, 'address')}`, phone && `${t('call_us')}: ${phone}`, pick(s, 'hours') && `${t('hours')}: ${pick(s, 'hours')}`, s.licence_no && `${t('licence')}: ${s.licence_no}`]))}`;
     },

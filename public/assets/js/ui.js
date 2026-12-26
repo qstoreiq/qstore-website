@@ -1,7 +1,7 @@
 // Shared pieces: header, footer, menu, cards, drawer, toast, favorites, search.
 import { t, pick, getLang, setLang, formatPrice, applyStatic } from './i18n.js';
 import { FALLBACK_SETTINGS, SITE_URL } from './config.js';
-import { isPreview, loadCatalog, searchProducts, esc, imgAttrs, drawing, prices, favs, toggleFav, visitorId } from './data.js';
+import { isPreview, loadCatalog, searchProducts, filled, esc, imgAttrs, drawing, prices, favs, toggleFav, visitorId } from './data.js';
 import { inOffer, offerEnded } from './pricing.js';
 
 export const LOGO = '/assets/img/logo.webp';
@@ -205,7 +205,7 @@ const PAGES = [['/gifts', 'gifts_title'], ['/about', 'about_us'], ['/delivery', 
 const pageLinks = () => PAGES.map(([href, key]) => `<li><a href="${href}">${t(key)}</a></li>`).join('');
 const socials = s => ['instagram', 'facebook', 'tiktok'].filter(k => /^https?:\/\//.test(s[`${k}_url`] || ''))
   .map(k => `<li><a href="${esc(s[`${k}_url`])}" ${NEW_TAB}>${t(k)}</a></li>`).join('');
-const categoryLinks = () => (catalog?.categories || [])
+const categoryLinks = () => (catalog ? filled(catalog) : [])
   .map(c => `<li><a href="${categoryUrl(c)}"><i style="${tileStyle(c.color)}"></i>${esc(pick(c, 'name'))}</a></li>`).join('');
 
 function contactBlock() {
