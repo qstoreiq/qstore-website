@@ -257,3 +257,5 @@ Google also keeps older states of the Sheet (**File > Version history**). Only p
 24 December 2026: round 2, the order system, is online: the alert on the phones, a page with photos for every order, orders from chats, ready messages, search, Excel and a copy of the Sheet every night.
 
 27 December 2026: the figures are online. Each of the 8 departments with products has a picture that visitors finish by tapping, and so do its product pages. Departments without products stay out of the lists until they get some.
+
+27 December 2026: orders can be deleted in the admin and brought back (script version 4). A deleted order waits under المحذوفة, and its row always stays in the Sheet.
