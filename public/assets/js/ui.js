@@ -396,12 +396,14 @@ function openSearch() {
       <p class="note" role="status"></p><div class="search-results"></div></div>`,
   });
   const input = d.querySelector('input'), status = d.querySelector('.note'), results = d.querySelector('.search-results');
-  let limit;
+  let limit, find = null;
   const show = () => {
-    const query = input.value.trim(), found = query ? searchProducts(catalog.products, query) : [];
+    const query = input.value.trim();
     clearTimeout(missTimer);
+    if (query && !find) return; // its file is on the way
+    const { hits: found, also = [], meant = [], dropped = [] } = query ? find(query) : { hits: [] };
     if (query && !found.length) reportMiss(query);
-    status.textContent = found.length ? t('search_count', { n: found.length }) : '';
+    status.textContent = found.length ? [t('search_count', { n: found.length }), ...meant.map(([, w]) => t('search_meant', { w })), ...also.map(w => t('search_also', { w })), ...dropped.map(w => t('search_dropped', { w }))].join(' · ') : '';
     results.innerHTML = found.length ? productGrid(found.slice(0, limit))
       + (found.length > limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : '')
       : query ? emptyState(t('search_none'), whatsappPill()) : '';
@@ -409,6 +411,7 @@ function openSearch() {
   input.addEventListener('input', () => { limit = SEARCH_PAGE; show(); });
   results.addEventListener('click', e => { if (e.target.closest('[data-more]')) { limit += SEARCH_PAGE; show(); } });
   input.focus(); // same tap, so the iPhone keyboard opens
+  import('./search.js').then(s => { find = q => s.search(s.indexOf(catalog), q); }, () => { find = q => ({ hits: searchProducts(catalog.products, q) }); }).then(show);
 }
 
 /** Sections with class "reveal" fade up once when scrolled to. */

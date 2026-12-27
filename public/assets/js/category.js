@@ -9,6 +9,7 @@ import { hasFigure, prepareFigure, figureSlot, placeFigure } from './figure.js';
 const slug = location.pathname.startsWith('/c/') ? decodeURIComponent(location.pathname.slice(3)) : '';
 const link = new URLSearchParams(location.search);
 const PAGE = 24, NONE = { tag: '', size: '', difficulty: '', price: '', who: '' };
+let searcher = null; // search.js: it comes with the first letter someone types
 const filter = { ...NONE, query: '', sort: 'best', price: link.get('price') || '', who: link.get('who') || '' }; // survives a language switch
 let limit = PAGE;
 prepareFigure(slug);
@@ -67,9 +68,10 @@ function render(main, { categories, products, settings }) {
   placeFigure(main, { see: all.length ? '#products' : '' });
 
   const find = q => main.querySelector(q), picked = find('.picked'), results = find('.results');
-  const found = () => searchProducts(all, filter.query).filter(p => Object.keys(filters).every(k => !filter[k] || filters[k].test(p, filter[k])));
+  const matching = q => (!q.trim() ? all : searcher ? searcher.search(searcher.indexOf({ products: all, categories }), q).hits : searchProducts(all, q));
+  const found = () => matching(filter.query).filter(p => Object.keys(filters).every(k => !filter[k] || filters[k].test(p, filter[k])));
   const show = () => {
-    const hits = SORTS[filter.sort](found()), on = useful.filter(k => filter[k]);
+    const hits = filter.query.trim() && filter.sort === 'best' ? found() : SORTS[filter.sort](found()), on = useful.filter(k => filter[k]);
     main.querySelectorAll('[data-tags] .chip').forEach(c => c.setAttribute('aria-pressed', c.dataset.v === filter.tag));
     picked.hidden = !on.length;
     picked.innerHTML = on.map(k => { const name = filters[k].name(filter[k]); return `<button type="button" class="chip" data-drop="${k}" aria-label="${t('filter_remove', { name: name.replace(/<[^>]+>/g, '') })}">${name}${icon('close')}</button>`; }).join('');
@@ -97,7 +99,11 @@ function render(main, { categories, products, settings }) {
   }
 
   // "on…", not listeners: a redraw replaces them instead of adding more.
-  main.oninput = e => { if (e.target.matches('.filters input')) change('query', e.target.value); };
+  main.oninput = e => {
+    if (!e.target.matches('.filters input')) return;
+    if (!searcher) import('./search.js').then(s => { searcher = s; show(); }, () => { /* the simple search goes on */ });
+    change('query', e.target.value);
+  };
   main.onchange = e => { if (e.target.matches('.filters select')) change('sort', e.target.value); };
   main.onclick = e => {
     const hit = q => e.target.closest(q), tag = hit('[data-tags] .chip'), drop = hit('[data-drop]');

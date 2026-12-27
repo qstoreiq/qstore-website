@@ -39,6 +39,7 @@ This is a separate project from "QStore Stock" (the inventory app described in a
   - `pricing.js`: `quote()` and the formats of delivery prices, days and offers
   - `content.js`: sentences built from Settings (delivery, days, opening the parcel, FAQ), and what the cart, the order page and the admin share: `sumRows()`, `savedSums()`, `savedLines()`, `orderNumber()`, `newToken()`, `orderParts()` (what is saved about the products), the steps of an order
   - `ui.js`: header, footer, menu, cards, drawer, toast, `startPage()`, `stepper()`, favorites, search overlay
+  - `search.js`: the search of the shop: crafts, sizes, everyday Iraqi words, English, one wrong letter. Loaded only when someone searches. The words people use live in its lists `SAME` and `CRAFT`
   - `cart.js`: cart, 2-step drawer, order message, saving the order
   - `track.js`: where a visitor came from (7 days) and the Meta Pixel
   - `admin-orders.js`: reads the phone, governorate, name and address out of a customer's message, and writes the Excel file. `orderPhone()` and `tidySize()` are the same as `phone_()` and `tidySize_()` in Code.gs. Only the admin loads it
