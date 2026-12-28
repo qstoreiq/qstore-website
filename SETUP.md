@@ -261,3 +261,5 @@ Google also keeps older states of the Sheet (**File > Version history**). Only p
 27 December 2026: orders can be deleted in the admin and brought back (script version 4). A deleted order waits under المحذوفة, and its row always stays in the Sheet.
 
 27 December 2026: the better search is online. It understands crafts, sizes, everyday Iraqi words, English and one wrong letter, for example بازل, بزونة and 40×50.
+
+28 December 2026: an order that does not arrive at once stays on the phone and is sent again for up to 48 hours, with the same number, so it is saved only once.
