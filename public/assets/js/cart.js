@@ -274,6 +274,7 @@ function send() {
   saveOrder(sent, customer, q);
   if (url) window.open(url, '_blank', 'noopener');
   pixel('Lead', { content_ids: lines.map(l => l.code), currency: 'IQD', value: q.products - q.discount });
+  sentAt = Date.now();
   setView(`<div class="done">${url ? emptyState(t('order_ready'), '', true) : cantOpen()}<p class="num">${t('order_no')}: <b><bdi>${number}</bdi></b></p><p>${t('thanks')}</p>
       ${url ? `<a class="text-link" href="${esc(url)}" target="_blank" rel="noopener">${t('wa_not_open')}</a><details class="more-fields"><summary>${t('wa_problem')}</summary>${cantOpen()}</details>` : ''}
       <div class="soft"><h3>${t('done_next')}</h3>${stepList([t('done_1'), t('done_2'), t(settings.parcel_check === 'all' ? 'done_3_check' : 'done_3')])}</div>
@@ -282,7 +283,7 @@ function send() {
   toTop();
 }
 
-let orderText = '';
+let orderText = '', sentAt = 0;
 /** WhatsApp didn't open: say what to do, with our number and a button that copies the order. */
 const cantOpen = () => `<div class="notice"><p>${phoneText(shopPhone() ? t('err_whatsapp', { phone: shopPhone() }) : t('err_whatsapp_no_phone'))}</p>
   ${pill(t('copy_order'), { kind: 'secondary', attrs: 'data-copy-order' })}</div>`;
@@ -318,7 +319,9 @@ function onClick(e) {
   else if (hit('[data-step1]')) { showProducts(); toTop(); }
   else if (hit('[data-send]')) send();
   else if (hit('[data-copy-order]')) copyText(orderText);
-  else if (hit('[data-empty]')) { lines = []; notes = ''; gift = { on: false, note: '', hidePrice: true }; sent = {}; saveLines(); showProducts(); }
+  else if (hit('[data-empty]') && Date.now() - sentAt > 800) { // sooner, it is the second half of a double tap on "send"
+    lines = []; notes = ''; gift = { on: false, note: '', hidePrice: true }; sent = {}; saveLines(); showProducts();
+  }
 }
 
 /** delivery = go straight to the second step ("order now"). */
