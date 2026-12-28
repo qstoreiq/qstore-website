@@ -7,7 +7,7 @@ import { sumRows, orderNumber, newToken, orderParts } from './content.js';
 import { source, pixel } from './track.js';
 import { icon, pill, toast, copyText, phoneText, shopPhone, openDrawer, setCartCount, waUrl, frame, tileStyle, sizeText, emptyState, productUrl, orderUrl, stepList, stepper, MAX_QTY } from './ui.js';
 
-const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', GOV_KEY = 'qs_gov';
+const CART_KEY = 'qs_cart', CUSTOMER_KEY = 'qs_customer', GOV_KEY = 'qs_gov', UNSENT_KEY = 'qs_unsent';
 
 /* ---------- State ---------- */
 // line: {code, option, qty, price, name_ar, name_en}. price/name = what the customer last saw.
@@ -206,8 +206,40 @@ function validate(v) {
   return !Object.values(bad).some(Boolean);
 }
 
+// Orders our server hasn't confirmed yet: [{order, text, at}]. They stay on the phone and are sent again with the same number and secret,
+// so the Sheet knows an order it already has. After 48 hours they are let go.
+const KEEP_UNSENT = 48 * 3_600_000, ANSWER_TIME = 30_000;
+const sending = new Map(); // number → true when another try was asked for meanwhile
+
+function unsent() {
+  const saved = local.get(UNSENT_KEY, []);
+  return Array.isArray(saved) ? saved.filter(w => w?.order?.order_no && Date.now() - w.at < KEEP_UNSENT) : [];
+}
+const otherUnsent = number => unsent().filter(w => w.order.order_no !== number);
+
+/** The request starts at once, before the first wait. Only the answer 202 takes the order off the phone. */
+async function deliver(order) {
+  const number = order.order_no;
+  if (sending.has(number)) { sending.set(number, true); return; }
+  sending.set(number, false);
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), ANSWER_TIME);
+  let arrived = false;
+  try { arrived = (await fetch('/api/order', { method: 'POST', body: JSON.stringify(order), keepalive: true, signal: stop.signal })).status === 202; } catch { /* no connection: it stays on the phone */ }
+  clearTimeout(timer);
+  const again = sending.get(number);
+  sending.delete(number);
+  if (arrived) local.set(UNSENT_KEY, otherUnsent(number));
+  else if (again) deliver(order);
+}
+
+function sendUnsent() {
+  const all = local.get(UNSENT_KEY, []), fresh = unsent();
+  if (all.length !== fresh.length) local.set(UNSENT_KEY, fresh); // too old: no customer details stay behind
+  fresh.forEach(w => deliver(w.order));
+}
+
 /** Puts the order in our Sheet even if the customer never presses send in WhatsApp. Never waits for the answer. */
-function saveOrder({ number, token }, customer, q) {
+function saveOrder({ number, token, text }, customer, q) {
   const { lines: parts, ...texts } = orderParts(lines.map(l => { const p = find(l.code); return { ...l, size: p.size, photo: p.photos?.[0] }; }));
   const order = {
     order_no: number, name: customer.name, phone: customer.phone, gov: customer.gov, area: customer.area, notes: oneLine(customer.notes),
@@ -215,7 +247,8 @@ function saveOrder({ number, token }, customer, q) {
     ...texts, products_total: q.products, discount: q.discount, delivery: q.delivery ?? '', gift_fee: q.gift, total: q.total, lang: getLang(), visitor: visitorId(), ...source(),
     ...(token && { token, social: customer.social || '', lines: parts }), // an older script has no place for these
   };
-  try { navigator.sendBeacon('/api/order', JSON.stringify(order)); } catch { /* WhatsApp still opens */ }
+  local.set(UNSENT_KEY, [...otherUnsent(number), { order, text, at: Date.now() }]);
+  deliver(order);
 }
 
 // Everything here is synchronous: iPhone blocks WhatsApp if we wait for anything after the tap.
@@ -231,7 +264,10 @@ function send() {
     return;
   }
   const q = sum(customer.gov), text = orderMessage('', customer, q);
-  if (text !== sent.text) sent = { text, number: orderNumber(), token: script >= 2 ? newToken() : '' }; // sent again without a change: still the same order
+  if (text !== sent.text) { // sent again without a change: still the same order, also when the page was opened anew before it arrived
+    const same = unsent().find(w => w.text === text)?.order;
+    sent = same ? { text, number: same.order_no, token: same.token || '' } : { text, number: orderNumber(), token: script >= 2 ? newToken() : '' };
+  }
   const { number, token } = sent, page = token && orderUrl(token, lines[0].code);
   orderText = orderMessage(number, customer, q, page);
   const url = waUrl(orderText);
@@ -315,4 +351,8 @@ addEventListener('storage', e => {
   loadLines();
   if (drawer?.open && drawer.querySelector('[data-step2], .empty')) showProducts();
 });
-addEventListener('pageshow', e => { if (e.persisted) loadLines(); });
+addEventListener('pageshow', e => { if (e.persisted) { loadLines(); sendUnsent(); } });
+// An order that didn't arrive: now, when the customer comes back from WhatsApp, and when the phone is online again.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sendUnsent(); });
+addEventListener('online', sendUnsent);
+sendUnsent();
