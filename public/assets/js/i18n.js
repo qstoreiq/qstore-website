@@ -230,6 +230,7 @@ const S = {
   not_included: ['مو وياها: {items}', 'Not included: {items}'],
   frame_included: ['اللوحة تجيك على إطار خشب، وداخل بالسعر.', 'The painting comes on a wooden frame, included in the price.'],
   make_title: ['شلون تسويها؟', 'How you make it'],
+  play_title: ['شلون تنلعب؟', 'How you play it'],
   watch_how: ['شوف شلون تنسوى', "Watch how it's made"],
   notify_me: ['خبّروني من يتوفر', "Tell me when it's back"],
   similar: ['مثلها ومتوفرة هسه', 'Similar, and available now'],

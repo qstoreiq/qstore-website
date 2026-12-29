@@ -263,3 +263,5 @@ Google also keeps older states of the Sheet (**File > Version history**). Only p
 27 December 2026: the better search is online. It understands crafts, sizes, everyday Iraqi words, English and one wrong letter, for example بازل, بزونة and 40×50.
 
 28 December 2026: an order that does not arrive at once stays on the phone and is sent again for up to 48 hours, with the same number, so it is saved only once.
+
+29 December 2026: the figures for water beads and the three Giiker games are online. The Giiker department shows how each game is played, and each product page has its own game to try.

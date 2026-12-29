@@ -5,8 +5,12 @@ import { t, getLang } from './i18n.js';
 import { esc } from './data.js';
 import { icon, sizeText } from './ui.js';
 
-const READY = ['paint-by-numbers', 'diamond-painting', 'wooden-puzzles', 'doll-houses', 'coloring-books', 'pom-pom', 'heat-beads', 'mould-paint'];
+const READY = ['paint-by-numbers', 'diamond-painting', 'wooden-puzzles', 'doll-houses', 'coloring-books', 'pom-pom', 'heat-beads', 'mould-paint', 'water-beads',
+  'giiker', 'giiker-super-slide', 'giiker-super-blocks', 'giiker-tic-tac-toe'];
 export const hasFigure = slug => READY.includes(slug);
+/** Three Giiker games share one department, but each is played differently: its name decides. */
+const GAMES = [['giiker-super-slide', /slid|سلايد/i], ['giiker-super-blocks', /block|بلوك/i], ['giiker-tic-tac-toe', /tic.?tac|bolt|تيك.?تاك|[اإ]كس.?[اأ]و|\bx ?o\b/i]];
+export const figureOf = p => (p.category === 'giiker' && GAMES.find(([, name]) => name.test(`${p.name_ar || ''} ${p.name_en || ''}`))?.[0]) || p.category;
 
 const load = slug => Promise.all([import(`./figures/${slug}.js`), import('./figures/draw.js')]).then(([file]) => file.default);
 /** For a page that knows its department from the address: the figure loads together with the catalog. */
