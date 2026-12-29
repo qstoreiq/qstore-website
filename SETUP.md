@@ -273,3 +273,5 @@ Google also keeps older states of the Sheet (**File > Version history**). Only p
 28 December 2026: an order that does not arrive at once stays on the phone and is sent again for up to 48 hours, with the same number, so it is saved only once.
 
 29 December 2026: the figures for water beads and the three Giiker games are online. The Giiker department shows how each game is played, and each product page has its own game to try.
+
+29 December 2026: the message to a customer is copied by hand. An opened order shows the ready message with a copy button and a button that opens an empty WhatsApp chat. Changing a step asks nothing about the customer.
