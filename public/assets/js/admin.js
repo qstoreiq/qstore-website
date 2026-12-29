@@ -825,7 +825,7 @@ function orderText(o) {
   }[o.status] || [o.status];
   return [o.gift ? 'hi_gift' : 'hi', ...parts].filter(Boolean).map(say).join(' ');
 }
-/** The empty chat with the customer. The team pastes the message there. */
+/** The empty chat with the number on the order. The team pastes the message there. */
 const orderChat = o => `https://wa.me/964${o.phone.replace(/\D/g, '').replace(/^0/, '')}`;
 
 let nameAsked = false; // "no name" counts until this page is opened again
@@ -854,11 +854,11 @@ function openOrder(o, onChange) {
     if (all.at(-1).step !== o.status) all.push({ step: o.status, at: '' }); // from before the steps were written down, or changed by hand in the Sheet
     return track(all.map((x, i) => ({ title: stepName(x.step), at: x.at, who: x.who, state: i < all.length - 1 ? 'done' : 'now' })));
   }
-  /** The ready message: the team copies it and sends it by hand. Nothing here changes the order. A gift has no chat button, because its number belongs to the person who gets it. */
+  /** The ready message: the team copies it and sends it by hand. Nothing here changes the order. On a gift the number belongs to the person who gets it, so its button says so. */
   function message() {
     if (!STATUS.includes(o.status)) return ''; // a step typed by hand in the Sheet has no message
     return `<h3>${t('a_message')}</h3>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}<p class="soft order-message" dir="auto">${esc(orderText(o))}</p>
-      <div class="order-tools">${pill(t('a_copy_message'), { kind: 'secondary', attrs: 'data-copy-message' })}${o.gift || !o.phone ? '' : pill(t('a_open_chat'), { kind: 'secondary', href: orderChat(o), attrs: 'target="_blank" rel="noopener"' })}</div>`;
+      <div class="order-tools">${pill(t('a_copy_message'), { kind: 'secondary', attrs: 'data-copy-message' })}${o.phone ? pill(t(o.gift ? 'a_open_chat_gift' : 'a_open_chat'), { kind: 'secondary', href: orderChat(o), attrs: 'target="_blank" rel="noopener"' }) : ''}</div>`;
   }
 
   /** One question at a time: who works here, or the next step. */

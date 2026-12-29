@@ -217,6 +217,7 @@ addTexts({
   a_copy_message: ['انسخ الرسالة', 'Copy the message'],
   a_message_copied: ['انتسخت الرسالة', 'Message copied'],
   a_open_chat: ['افتح واتساب الزبون', 'Open WhatsApp chat'],
+  a_open_chat_gift: ['افتح واتساب مستلم الهدية', "Open gift receiver's WhatsApp"],
   a_steps: ['الخطوات', 'Steps'],
   a_account: ['الحساب', 'Account'],
   a_source: ['إجا من', 'Came from'],
