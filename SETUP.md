@@ -177,13 +177,21 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 Admin > **الطلبات**. The newest order stands on top. Tap it to open it. At the bottom there is always only the next question.
 
 1. A new order: talk to the customer, then tap **الخطوة الجاية: مؤكد**.
-2. **تريد تخبر …؟** Tap **دزّ رسالة بالواتساب**: WhatsApp opens with the message ready, and you press send. Or tap **مو هسه**. Nothing is ever sent by itself.
-3. Go on the same way: **تجهّز**, **انشحن**, **وصل**. Or **راجع** and **ملغي**. After a wrong tap: **رجّع خطوة**.
+2. Go on the same way: **تجهّز**, **انشحن**, **وصل**. Or **راجع** and **ملغي**. After a wrong tap: **رجّع خطوة**.
+
+The steps are for your team only. Changing a step never tells the customer anything.
+
+**To tell the customer something:**
+
+1. Open the order. Under the customer's details stands **رسالة للزبون**, with the ready message for the step where the order is.
+2. Tap **انسخ الرسالة**. It says **انتسخت الرسالة**.
+3. Tap **افتح واتساب الزبون**. The chat with the customer opens empty.
+4. Paste the message, and press send. Nothing is ever sent or filled in by itself.
 
 - **For the courier's form:** the small buttons beside the name, the phone and the address copy them.
 - **عدّل المعلومات** corrects the name, phone, address, account and notes. It also holds a note that only the team sees.
 - **An order from a chat or a call:** tap **طلب من محادثة**. Paste the customer's message, check what was filled in, add the products and save.
-- **A gift:** the number in the order belongs to the person who gets the gift. So the button copies the message, and you paste it in the chat with the buyer.
+- **A gift:** the number in the order belongs to the person who gets the gift. So a gift has only **انسخ الرسالة** and no WhatsApp button: copy the message, search WhatsApp for the order number, and paste it in the chat with the buyer.
 - **Delete cancelled and test orders:** **احذف الملغية** deletes all the cancelled ones at once. For tests: **حدّد للحذف**, tick them, then **احذف المحدد**. Or open one order and tap **احذف** at the bottom. The question names every order that isn't cancelled: read the names before you say yes.
 - **Deleted by mistake?** Tap **المحذوفة**, the last button in the row of steps, open the order and tap **رجّعه للطلبات**. It comes back as it was.
 - **What deleting does:** the order leaves the list, the numbers, the search, Excel and the reminder. Its row stays in the Sheet, so don't delete rows there.

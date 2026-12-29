@@ -784,11 +784,9 @@ function since(o) {
   return last?.step === o.status ? last.at : o.status === 'new' ? o.created_at : o.updated_at || o.created_at;
 }
 const isStuck = o => rank(o.status) < rank('delivered') && Date.now() - new Date(since(o).length > 16 ? since(o) : `${since(o).replace(' ', 'T')}:00+03:00`) > 3 * 864e5;
-/** The order went on, and nobody told the customer or answered "not now". Orders from before the steps were written down stay quiet. */
-const isUntold = o => !o.deleted_at && o.status !== 'new' && o.history?.length > 0 && o.told !== o.status && rank(o.status) >= rank(o.told || 'new');
 /** The day and who did it. Someone may have typed something else into the cell by hand. */
 const goneSince = o => [/^\d{4}-\d\d-\d\d/.test(o.deleted_at) ? t('a_gone', { date: dateWords(o.deleted_at.slice(0, 10)) }) : t('a_bin'), esc(o.deleted_by)].filter(Boolean).join(' · ');
-const orderMarks = o => (o.deleted_at ? [goneSince(o)] : [o.returned_before > 0 && t('a_warn_ret', { r: o.returned_before }), isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) }), isUntold(o) && t('a_not_told')].filter(Boolean));
+const orderMarks = o => (o.deleted_at ? [goneSince(o)] : [o.returned_before > 0 && t('a_warn_ret', { r: o.returned_before }), isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) })].filter(Boolean));
 
 /** What the team is asked before orders are deleted. It names the ones that are not cancelled, so a real order isn't deleted by mistake. */
 function deleteQuestion(orders) {
@@ -827,7 +825,8 @@ function orderText(o) {
   }[o.status] || [o.status];
   return [o.gift ? 'hi_gift' : 'hi', ...parts].filter(Boolean).map(say).join(' ');
 }
-const orderChat = o => `https://wa.me/964${o.phone.replace(/\D/g, '').replace(/^0/, '')}?text=${encodeURIComponent(orderText(o))}`;
+/** The empty chat with the customer. The team pastes the message there. */
+const orderChat = o => `https://wa.me/964${o.phone.replace(/\D/g, '').replace(/^0/, '')}`;
 
 let nameAsked = false; // "no name" counts until this page is opened again
 /** Who works on this phone? Asked before the first change that carries a name, and only while names are in the settings. */
@@ -855,15 +854,19 @@ function openOrder(o, onChange) {
     if (all.at(-1).step !== o.status) all.push({ step: o.status, at: '' }); // from before the steps were written down, or changed by hand in the Sheet
     return track(all.map((x, i) => ({ title: stepName(x.step), at: x.at, who: x.who, state: i < all.length - 1 ? 'done' : 'now' })));
   }
-  const contact = kind => (o.gift ? pill(t('a_copy_message'), { kind, attrs: 'data-tell' }) : pill(t(kind === 'primary' ? 'a_tell_yes' : 'a_wa_customer'), { kind, href: orderChat(o), attrs: 'target="_blank" rel="noopener" data-tell' }));
+  /** The ready message: the team copies it and sends it by hand. Nothing here changes the order. A gift has no chat button, because its number belongs to the person who gets it. */
+  function message() {
+    if (!STATUS.includes(o.status)) return ''; // a step typed by hand in the Sheet has no message
+    return `<h3>${t('a_message')}</h3>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}<p class="soft order-message" dir="auto">${esc(orderText(o))}</p>
+      <div class="order-tools">${pill(t('a_copy_message'), { kind: 'secondary', attrs: 'data-copy-message' })}${o.gift || !o.phone ? '' : pill(t('a_open_chat'), { kind: 'secondary', href: orderChat(o), attrs: 'target="_blank" rel="noopener"' })}</div>`;
+  }
 
-  /** One question at a time: who works here, tell the customer, or the next step. */
+  /** One question at a time: who works here, or the next step. */
   function footer() {
     if (naming) return whoChips();
     const wait = waiting ? ' disabled' : '', back = previous();
     if (o.deleted_at) return pill(t('a_back_one'), { attrs: `data-restore${wait}` });
     const links = (back ? `<button type="button" class="link-btn" data-undo${wait}>${t('a_undo')}</button>` : '') + (db.script >= 4 ? `<button type="button" class="link-btn danger" data-delete${wait}>${t('a_delete')}</button>` : '');
-    if (isUntold(o)) return `<p><b>${t('a_tell', { name: o.gift ? t('a_the_customer') : esc(firstName(o.name)) })}</b></p>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}${contact('primary')}<div class="foot-row"><button type="button" class="link-btn" data-not-now>${t('a_tell_no')}</button>${links}</div>`;
     const path = stepsOf(STEPS), next = path[path.indexOf(o.status) + 1], onWay = STEPS.includes(o.status);
     return `${onWay && next ? pill(t('a_next', { step: t(`a_st_${next}`) }), { attrs: `data-step="${next}"${wait}` }) : ''}<div class="foot-row">${onWay ? ['returned', 'cancelled'].map(x => `<button type="button" class="chip" data-step="${x}"${wait}>${t(`a_st_${x}`)}</button>`).join('') : ''}${links}</div>`;
   }
@@ -874,10 +877,10 @@ function openOrder(o, onChange) {
   }
 
   function draw() {
-    const page = orderPage(o), marks = orderMarks(o).filter(x => x !== t('a_not_told')), inFoot = foot.contains(document.activeElement);
+    const page = orderPage(o), marks = orderMarks(o), inFoot = foot.contains(document.activeElement);
     body.innerHTML = `<p class="order-head"><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span><small class="num">${when(o.created_at)}</small></p>
       ${marks.map(x => `<p class="notice">${x}</p>`).join('')}${o.team_note ? `<p class="notice"><b>${t('a_team_note')}</b><br>${esc(o.team_note)}</p>` : ''}
-      ${details()}<div class="order-tools">${isUntold(o) ? '' : contact('secondary')}${page ? pill(t('a_order_page'), { kind: 'secondary', href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${db.script >= 2 && !o.deleted_at ? pill(t('a_order_edit'), { kind: 'secondary', attrs: 'data-edit-order' }) : ''}</div>
+      ${details()}${message()}<div class="order-tools order-more">${page ? pill(t('a_order_page'), { kind: 'secondary', href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${db.script >= 2 && !o.deleted_at ? pill(t('a_order_edit'), { kind: 'secondary', attrs: 'data-edit-order' }) : ''}</div>
       <h3>${t('step_products')}</h3>${savedLines(o, db.products, db.categories)}${savedSums(o)}<h3>${t('a_steps')}</h3>${timeline()}
       <p class="note">${t('a_source')}: ${[sourceName(o.source || 'direct'), o.campaign && `<bdi>${esc(o.campaign)}</bdi>`].filter(Boolean).join(' · ')}<br>${t('a_order_lang')}: ${t(o.lang === 'en' ? 'a_lang_en' : 'a_lang_ar')}</p>`;
     foot.innerHTML = footer();
@@ -904,12 +907,10 @@ function openOrder(o, onChange) {
     refresh();
     return done;
   }
-  const setTold = step => change({ told: step }, 'editOrder', { changes: { told: step } });
   function setStep(step) {
     if (mustAskName()) { naming = step; draw(); return; }
-    const goesBack = rank(step) < rank(o.status), at = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 16).replace('T', ' '); // Baghdad
+    const at = new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 16).replace('T', ' '); // Baghdad
     change({ status: step, ...(o.history && { history: [...o.history, { at, step, who: who() }] }) }, 'setOrderStatus', { status: step, who: who() });
-    if (goesBack && o.told && rank(o.told) > rank(step)) setTold(step); // so that the question comes again when the order gets there once more
   }
 
   /** Deletes this order, or brings it back, and closes it. */
@@ -945,11 +946,8 @@ function openOrder(o, onChange) {
     else if (e.target.closest('[data-undo]')) setStep(previous());
     else if (e.target.closest('[data-delete]')) move(false);
     else if (e.target.closest('[data-restore]')) move(true);
-    else if (e.target.closest('[data-not-now]')) setTold(o.status);
-    else if (e.target.closest('[data-tell]')) {
-      if (o.gift) copyText(orderText(o), t('a_message_copied'));
-      if (isUntold(o)) setTimeout(() => setTold(o.status)); // after WhatsApp opened: the link must still be there for this tap
-    } else if (e.target.closest('[data-copy]')) copyText(o[e.target.closest('[data-copy]').dataset.copy]);
+    else if (e.target.closest('[data-copy-message]')) copyText(orderText(o), t('a_message_copied'));
+    else if (e.target.closest('[data-copy]')) copyText(o[e.target.closest('[data-copy]').dataset.copy]);
     else if (e.target.closest('[data-edit-order]')) edit();
   });
   draw();

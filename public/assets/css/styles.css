@@ -484,7 +484,7 @@ figure { margin: 0; }
 .view { max-width: 900px; padding-block: calc(20px + env(safe-area-inset-top)) 24px; }
 .view .title { margin-block-end: 12px; font-size: 1.9rem; }
 .view h2 { margin-block: 18px 8px; font: 600 1.3rem/1.4 var(--display); }
-.admin .toast { inset-block-end: calc(160px + env(safe-area-inset-bottom)); }
+.admin > .toast { inset-block-end: calc(160px + env(safe-area-inset-bottom)); }
 .tabbar { position: fixed; z-index: 10; inset-block-end: 0; inset-inline: 0; display: grid; grid-template-columns: repeat(5, 1fr); padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--ink); }
 .tabbar button { display: grid; justify-items: center; gap: 2px; min-width: 0; min-height: 58px; padding: 8px 2px; border: 0; border-radius: var(--r-sm); background: none; color: var(--bg-2); font-size: .85rem; font-weight: 500; line-height: 1.3; }
 .tabbar button[aria-current] { background: var(--brand); font-weight: 600; }
@@ -622,6 +622,8 @@ button.text-link { border: 0; background: none; padding: 0 2px; }
 .order-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .order-tools .pill { padding-inline: 12px; }
 .order-tools .pill:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.order-message { margin-block-end: 10px; white-space: pre-line; overflow-wrap: anywhere; }
+.order-more { margin-block-start: 20px; }
 .foot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .foot-row:not(:first-child) { margin-block-start: 8px; }
 .foot-row button:disabled { opacity: .5; }
