@@ -191,7 +191,7 @@ The steps are for your team only. Changing a step never tells the customer anyth
 - **For the courier's form:** the small buttons beside the name, the phone and the address copy them.
 - **عدّل المعلومات** corrects the name, phone, address, account and notes. It also holds a note that only the team sees.
 - **An order from a chat or a call:** tap **طلب من محادثة**. Paste the customer's message, check what was filled in, add the products and save.
-- **A gift:** the number in the order belongs to the person who gets the gift. So the ready message is for the buyer: tap **انسخ الرسالة**, search WhatsApp for the order number, and paste it in the chat with the buyer. **افتح واتساب مستلم الهدية** opens the chat with the person who gets the gift, for example to ask about the address. Don't paste the ready message there: it can show the price and spoil the surprise.
+- **A gift:** it has the same two buttons. The number in the order is the one the customer wrote for the delivery, so it can belong to the person who gets the gift.
 - **Delete cancelled and test orders:** **احذف الملغية** deletes all the cancelled ones at once. For tests: **حدّد للحذف**, tick them, then **احذف المحدد**. Or open one order and tap **احذف** at the bottom. The question names every order that isn't cancelled: read the names before you say yes.
 - **Deleted by mistake?** Tap **المحذوفة**, the last button in the row of steps, open the order and tap **رجّعه للطلبات**. It comes back as it was.
 - **What deleting does:** the order leaves the list, the numbers, the search, Excel and the reminder. Its row stays in the Sheet, so don't delete rows there.

@@ -854,11 +854,11 @@ function openOrder(o, onChange) {
     if (all.at(-1).step !== o.status) all.push({ step: o.status, at: '' }); // from before the steps were written down, or changed by hand in the Sheet
     return track(all.map((x, i) => ({ title: stepName(x.step), at: x.at, who: x.who, state: i < all.length - 1 ? 'done' : 'now' })));
   }
-  /** The ready message: the team copies it and sends it by hand. Nothing here changes the order. On a gift the number belongs to the person who gets it, so its button says so. */
+  /** The ready message: the team copies it and sends it by hand. Nothing here changes the order. The same for every order, gifts too: the owner wants it simple. */
   function message() {
     if (!STATUS.includes(o.status)) return ''; // a step typed by hand in the Sheet has no message
-    return `<h3>${t('a_message')}</h3>${o.gift ? `<p class="note">${t('a_gift_hint')}</p>` : ''}<p class="soft order-message" dir="auto">${esc(orderText(o))}</p>
-      <div class="order-tools">${pill(t('a_copy_message'), { kind: 'secondary', attrs: 'data-copy-message' })}${o.phone ? pill(t(o.gift ? 'a_open_chat_gift' : 'a_open_chat'), { kind: 'secondary', href: orderChat(o), attrs: 'target="_blank" rel="noopener"' }) : ''}</div>`;
+    return `<h3>${t('a_message')}</h3><p class="soft order-message" dir="auto">${esc(orderText(o))}</p>
+      <div class="order-tools">${pill(t('a_copy_message'), { kind: 'secondary', attrs: 'data-copy-message' })}${o.phone ? pill(t('a_open_chat'), { kind: 'secondary', href: orderChat(o), attrs: 'target="_blank" rel="noopener"' }) : ''}</div>`;
   }
 
   /** One question at a time: who works here, or the next step. */
