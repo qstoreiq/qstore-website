@@ -1,8 +1,8 @@
 // Sentences built from the owner's Settings: delivery, days, opening the parcel, common questions. Also the sums and the steps of an order.
 // Every price, day, phone and promise comes from the Sheet. When a value is empty, its sentence is left out.
-import { t, pick, getLang, formatPrice, GOVERNORATES } from './i18n.js';
+import { t, pick, getLang, formatPrice, percentText, GOVERNORATES } from './i18n.js';
 import { esc } from './data.js';
-import { byPlace } from './pricing.js';
+import { byPlace, inOffer, offerOn, offerSteps } from './pricing.js';
 import { shopPhone, frame, tileStyle, sizeText } from './ui.js';
 
 const en = () => getLang() === 'en';
@@ -34,6 +34,38 @@ export function daysSentence(s) {
 
 /** "2026-12-24" → "24 كانون الأول" / "24 December" */
 export const dateWords = day => new Intl.DateTimeFormat(en() ? 'en-GB' : 'ar-IQ-u-nu-latn', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+
+/** Today in Baghdad, "2026-12-30", wherever the phone is. back = how many days before. */
+export const baghdadDay = (back = 0) => new Date(Date.now() + 3 * 36e5 - back * 864e5).toISOString().slice(0, 10);
+/** "2026-12-24" → "الخميس، 24 كانون الأول", and with the year when it isn't this one. inLang = 'ar' for texts that are always Arabic. */
+export const dayWords = (day, inLang = getLang()) => new Intl.DateTimeFormat(inLang === 'en' ? 'en-GB' : 'ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', ...(day.slice(0, 4) !== baghdadDay().slice(0, 4) && { year: 'numeric' }), timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+
+/** 1 → "قطعة", 2 → "قطعتين", 3 → "3 قطع" */
+export const piecesText = n => (en() ? `${n} piece${n > 1 ? 's' : ''}` : n === 1 ? 'قطعة' : n === 2 ? 'قطعتين' : `${n} ${n <= 10 ? 'قطع' : 'قطعة'}`);
+const LRM = '\u200E'; // keeps 40×50 from turning around inside Arabic
+/** A step of the offer: "10%" or "3,000 د.ع" */
+export const offText = step => (step.percent ? percentText(step.percent) : formatPrice(step.amount));
+/** The next step of the offer in words, for the box and the cart. q comes from quote(). '' without such an offer. */
+export function offerNow(q) {
+  if (q.most) return t('offer_top', { off: formatPrice(q.most) });
+  if (q.thirdIn) return t('offer_third', { pieces: piecesText(q.thirdIn), n: q.thirdIn });
+  if (q.next?.money) return t('offer_next_money', { amount: formatPrice(q.next.from - q.countedSum), off: offText(q.next) });
+  if (q.next) return t('offer_next', { pieces: piecesText(q.next.from - q.counted), n: q.next.from - q.counted, off: offText(q.next) });
+  return q.step ? t('offer_top', { off: offText(q.step) }) : q.freePieces ? t('offer_got_free', { pieces: piecesText(q.freePieces) }) : '';
+}
+
+/** How far free delivery is, for the same two places. '' while the owner offers none. */
+export const deliveryNow = q => (q.free ? t('free_done') : q.freeLeftPieces === 1 ? t('free_left_pieces') : q.freeLeftPieces ? t('free_left_many', { n: q.freeLeftPieces, pieces: piecesText(q.freeLeftPieces) }) : q.freeLeft ? t('free_left', { amount: formatPrice(q.freeLeft) }) : '');
+
+/** The running offer in a few words: "قطعتين 5% · 3 قطع 10%", "من 50,000 د.ع 5%", "20%". '' without an offer. */
+export function offerWords(s) {
+  if (!offerOn(s)) return '';
+  if (s.offer_type === 'third_free') return t('offer_third_words');
+  if (s.offer_type === 'percent') return offText({ percent: s.offer_value });
+  return offerSteps(s).map(x => `${x.money ? t('offer_from_money', { amount: formatPrice(x.from) }) : piecesText(x.from)} ${offText(x)}`).join(' · ');
+}
+/** The same for the page of one product. '' when it doesn't take part. */
+export const offerLine = (p, s) => (inOffer(p, s) && offerWords(s) ? (s.offer_type === 'third_free' ? offerWords(s) : t('offer_line', { steps: offerWords(s) })) : '');
 
 /** What we promise about opening the parcel: {strong, text}, or null while the owner hasn't chosen. */
 export function parcelPromise(s) {
@@ -100,6 +132,20 @@ export function savedLines(o, products = [], categories = []) {
       <p>${t('quantity')}: <b class="num">${l.q}</b></p>
       <p class="num"><b>${l.q > 1 ? t('op_each', { price: formatPrice(l.u) }) : formatPrice(l.u)}</b></p></div></div>`;
   }).join('')}</div>`;
+}
+
+/** What one saved order can give to the clipboard, always in Arabic and written like the WhatsApp order. person = the whole order, only on the team's phones. */
+export function orderTexts(o, person, products = [], categories = []) {
+  const price = n => formatPrice(n, 'ar'), row = (label, value) => (value ? `${label}: ${value}` : '');
+  const lines = o.lines?.length ? o.lines.map(l => {
+    const category = categories.find(c => c.slug === products.find(p => p.code === l.c)?.category);
+    return [`• ${category ? `${category.name_ar} - ` : ''}${l.n}`, l.c && `  الكود: ${l.c}`, l.s && `  القياس: ${LRM}${l.s}`, `  العدد: ${l.q}`, `  السعر: ${price(l.u * l.q)}`].filter(Boolean).join('\n');
+  }).join('\n\n') : o.items || '';
+  const sums = [row('مجموع المنتجات', price(o.products_total)), o.discount ? row('الخصم', price(o.discount)) : '', o.delivery === '' ? 'التوصيل: نأكده وياك' : o.delivery === 0 ? 'التوصيل: علينا' : row('التوصيل', price(o.delivery)),
+    o.gift_fee ? row('تغليف الهدية', price(o.gift_fee)) : '', row(o.delivery === '' ? 'المجموع بدون التوصيل' : 'المجموع الكلي', price(o.total))].filter(Boolean).join('\n');
+  const who = person ? [row('الاسم', person.name), row('الهاتف', person.phone), row('المحافظة', person.gov), row('العنوان', person.area), row('الحساب', person.social && LRM + person.social + LRM), person.gift ? `هدية: نعم${person.gift_note ? `\nرسالة البطاقة: ${person.gift_note}` : ''}` : '', row('ملاحظات', person.notes)].filter(Boolean).join('\n') : '';
+  const day = o.created_at.slice(0, 10), head = [row('رقم الطلب', o.order_no), row('التاريخ', `${dayWords(day, 'ar')}، ${o.created_at.slice(11, 16)}`)].join('\n');
+  return { no: o.order_no, products: lines, total: String(o.total), all: [head, who, lines, sums].filter(Boolean).join('\n\n') };
 }
 
 export const STEPS = ['new', 'confirmed', 'packed', 'shipped', 'delivered'];

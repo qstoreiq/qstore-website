@@ -1,16 +1,18 @@
 // The picture that explains a craft: the visitor taps the tools and finishes it.
-// One file per craft in figures/, named like the department's slug. A page loads only the one it shows.
+// One file per craft in figures/. craftOf() in data.js says which craft a product is, nearly always its department. A page loads only the one it shows.
 // The home page keeps its own minaret in index.html, so it never waits for a script.
 import { t, getLang } from './i18n.js';
-import { esc } from './data.js';
+import { esc, items, craftOf } from './data.js';
 import { icon, sizeText } from './ui.js';
 
-const READY = ['paint-by-numbers', 'diamond-painting', 'wooden-puzzles', 'doll-houses', 'coloring-books', 'pom-pom', 'heat-beads', 'mould-paint', 'water-beads',
+const READY = ['paint-by-numbers', 'diamond-painting', 'wooden-puzzles', 'doll-houses', 'coloring-books', 'pom-pom', 'heat-beads', 'mould-paint', 'water-beads', 'pixel-stickers', 'embroidery',
   'giiker', 'giiker-super-slide', 'giiker-super-blocks', 'giiker-tic-tac-toe'];
 export const hasFigure = slug => READY.includes(slug);
-/** Three Giiker games share one department, but each is played differently: its name decides. */
-const GAMES = [['giiker-super-slide', /slid|سلايد/i], ['giiker-super-blocks', /block|بلوك/i], ['giiker-tic-tac-toe', /tic.?tac|bolt|تيك.?تاك|[اإ]كس.?[اأ]و|\bx ?o\b/i]];
-export const figureOf = p => (p.category === 'giiker' && GAMES.find(([, name]) => name.test(`${p.name_ar || ''} ${p.name_en || ''}`))?.[0]) || p.category;
+/** A department without a figure of its own shows the one of its products. */
+export const figureFor = (slug, products) => (hasFigure(slug) ? slug : products.map(craftOf).find(hasFigure) || slug);
+/** The three steps under it: the department's own from the Sheet, or the ones that belong to the craft. */
+const STEPS = { 'pixel-stickers': 'steps_pixel' };
+export const stepsOf = (craft, own) => items(own || (STEPS[craft] ? t(STEPS[craft]) : ''));
 
 const load = slug => Promise.all([import(`./figures/${slug}.js`), import('./figures/draw.js')]).then(([file]) => file.default);
 /** For a page that knows its department from the address: the figure loads together with the catalog. */

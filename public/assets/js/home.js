@@ -1,10 +1,11 @@
 // Home page. The hero and the four short points are already in index.html, so they never wait for the catalog.
-import './cart.js';
+import { theCart } from './cart.js';
 import { t, pick, formatPrice } from './i18n.js';
 import { newestFirst, available, filled, bandLimits, bandOf, img, esc } from './data.js';
-import { list, byPlace } from './pricing.js';
+import { list, byPlace, offerOn } from './pricing.js';
+import { hasBox, offerBox, placeOffer } from './offer.js';
 import { faq, dateWords } from './content.js';
-import { startPage, icon, pill, categoryTile, productGrid, reviewCard, questions, outLink, offerTitle, syncText, QMAN } from './ui.js';
+import { startPage, icon, pill, categoryTile, productGrid, reviewCard, questions, outLink, offerTitle, offerName, isDrop, syncText, QMAN } from './ui.js';
 
 /* ---------- The picture the visitor finishes ---------- */
 const art = document.querySelector('.art');
@@ -37,11 +38,15 @@ function trust(s) {
   }).join('');
 }
 
-function offer(s) {
-  const title = offerTitle(s), text = pick(s, 'promo_text'), only = list(s.offer_categories);
-  if (!title) return '';
+/** The offer box when a bigger cart means a bigger discount, otherwise a banner and the products whose price went down. The owner can keep the offer away from this page. */
+function offer(data) {
+  const s = data.settings, away = s.offer_off_home === true && offerOn(s);
+  if (!away && hasBox(data)) return `<div class="wrap section">${offerBox(data, { cart: theCart })}</div>`;
+  const title = away ? '' : offerName(s), text = offerTitle(s) ? pick(s, 'promo_text') : t('offer_flat_sub'), only = list(s.offer_categories), drops = newestFirst(data.products).filter(isDrop);
+  const cheaper = drops.length > 1 ? section(t('offer_drops'), productGrid(drops.slice(0, 4)), { more: drops.length > 4 ? link(t('see_all'), '/offers') : '' }) : '';
+  if (!title) return cheaper;
   return `<div class="wrap section"><div class="offer"><h2 class="title">${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}
-    ${s.offer_ends ? `<p>${t('offer_until', { date: dateWords(String(s.offer_ends).slice(0, 10)) })}</p>` : ''}${pill(t('offer_see'), { href: only.length === 1 ? `/c/${encodeURIComponent(only[0])}` : '/all' })}</div></div>`;
+    ${s.offer_ends ? `<p>${t('offer_until', { date: dateWords(String(s.offer_ends).slice(0, 10)) })}</p>` : ''}${pill(t('offer_see'), { href: only.length === 1 ? `/c/${encodeURIComponent(only[0])}` : '/offers' })}</div></div>${cheaper}`;
 }
 
 const bandName = (i, [a, b]) => t(`band_${i + 1}`, { a: formatPrice(a), b: formatPrice(b) });
@@ -52,7 +57,8 @@ function gifts(products, limits) {
   return bands && section(t('gifts_title'), `<div class="bands">${bands}</div>`);
 }
 
-function render(root, { settings: s, categories, products, all, reviews = [] }) {
+function render(root, data) {
+  const { settings: s, categories, products, all, reviews = [] } = data;
   document.querySelectorAll('main [data-s]').forEach(el => syncText(el, s, el.dataset.s));
   document.querySelector('.trust').innerHTML = trust(s);
   namePots();
@@ -63,7 +69,7 @@ function render(root, { settings: s, categories, products, all, reviews = [] }) 
   const homes = reviews.filter(r => r.photo).slice(0, 12), story = pick(s, 'story');
   document.querySelector('[data-best]').href = best.length ? '#best' : '#categories';
 
-  root.innerHTML = offer(s)
+  root.innerHTML = offer(data)
     + section(t('what_today'), `<div class="cats">${filled({ categories, all }).map(categoryTile).join('')}</div>`, { id: 'categories' })
     + (best.length ? section(t('best_sellers'), productGrid(best), { more: link(t('see_all'), '/all'), id: 'best' }) : '')
     + `<section class="section reveal"><div class="wrap"><div class="quiz-card"><img src="${QMAN}" alt="Qman" width="280" height="280" loading="lazy"><div><h2 class="title">${t('quiz_title')}</h2><p>${t('quiz_sub')}</p>${pill(t('quiz_start'), { attrs: 'data-quiz' })}</div></div></div></section>`
@@ -73,6 +79,7 @@ function render(root, { settings: s, categories, products, all, reviews = [] }) 
     + (fresh.length >= 4 ? section(t('new_arrivals'), productGrid(fresh), { more: link(t('see_all'), '/all') }) : '')
     + (story ? `<section class="section reveal"><div class="wrap"><div class="story"><h2 class="title">${t('story_title')}</h2><p>${esc(story)}</p>${link(t('about_us'), '/about')}</div></div></section>` : '')
     + section(t('faq_title'), questions(faq(s).slice(0, 5)), { more: link(t('see_all'), '/faq') });
+  placeOffer(root, data, theCart);
 }
 
 await startPage(render, { root: document.getElementById('rest') });

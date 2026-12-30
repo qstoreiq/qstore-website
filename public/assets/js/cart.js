@@ -2,8 +2,8 @@
 // Importing this file is enough: it listens for the header cart button and the + buttons.
 import { t, pick, getLang, formatPrice, GOVERNORATES } from './i18n.js';
 import { loadCatalog, cleanPhone, esc, local, visitorId, lowPrice, available, cleanSocial } from './data.js';
-import { quote, list as codeList } from './pricing.js';
-import { sumRows, orderNumber, newToken, orderParts } from './content.js';
+import { quote, lineOf, inOffer, offerOn, list as codeList } from './pricing.js';
+import { sumRows, orderNumber, newToken, orderParts, offerNow, deliveryNow } from './content.js';
 import { source, pixel } from './track.js';
 import { icon, pill, toast, copyText, phoneText, shopPhone, openDrawer, setCartCount, waUrl, frame, tileStyle, sizeText, emptyState, productUrl, orderUrl, stepList, stepper, MAX_QTY } from './ui.js';
 
@@ -21,11 +21,15 @@ const count = () => lines.reduce((n, l) => n + l.qty, 0);
 function loadLines() {
   const saved = local.get(CART_KEY, []);
   lines = Array.isArray(saved) ? saved.filter(l => l?.code && l.qty > 0) : [];
-  setCartCount(count());
+  showCount();
 }
 function saveLines() {
   local.set(CART_KEY, lines);
+  showCount();
+}
+function showCount() {
   setCartCount(count());
+  document.dispatchEvent(new CustomEvent('qs:lines')); // the offer box follows the cart
 }
 const find = code => products.find(p => p.code === code);
 
@@ -71,7 +75,13 @@ function recheck() {
   return changes;
 }
 
-const sum = (gov = chosenGov(), wrap = gift.on) => quote({ lines: lines.map(l => ({ category: find(l.code)?.category, price: l.price, qty: l.qty })), gov, gift: wrap }, settings);
+const sum = (gov = chosenGov(), wrap = gift.on) => quote({ lines: lines.map(l => lineOf(find(l.code), l.price, l.qty)), gov, gift: wrap }, settings);
+
+/** For the offer box: what the cart comes to, and every single piece in it. */
+export const theCart = {
+  quote: () => sum(),
+  pieces: () => lines.flatMap(l => { const p = find(l.code); return Array(l.qty).fill({ ...lineOf(p), photo: p?.photos?.[0], name_ar: l.name_ar, name_en: l.name_en }); }),
+};
 
 /** The same rows in both steps. */
 const sums = (gov = chosenGov()) => `<dl class="sum">${sumRows(sum(gov), gov, t(settings.delivery_fees && !gov ? 'delivery_choose' : 'delivery_ask'))}</dl>`;
@@ -127,10 +137,8 @@ const toTop = () => { drawer.querySelector('.drawer-body').scrollTop = 0; };
 /** How close the customer is to the next benefit. */
 function benefit() {
   const q = sum();
-  const text = q.free ? t('free_done') : q.thirdLeft ? t('third_left')
-    : q.freeLeftPieces === 1 ? t('free_left_pieces') : q.freeLeftPieces ? t('free_left_many', { n: q.freeLeftPieces })
-      : q.freeLeft ? t('free_left', { amount: formatPrice(q.freeLeft) }) : '';
-  return text && `<p class="hint${q.free ? ' is-reached' : ''}">${icon(q.free ? 'check' : 'plus')}${text}</p>`;
+  const all = [q.counted && offerNow(q), deliveryNow(q)].filter(Boolean), done = !q.next && !q.thirdIn && (q.free || !deliveryNow(q));
+  return all.length ? `<p class="hint${done ? ' is-reached' : ''}">${icon(done ? 'check' : 'plus')}<span>${all.join('<br>')}</span></p>` : '';
 }
 
 /** Add-ons the owner chose for a category: in stock, one price. */
@@ -149,14 +157,14 @@ function showProducts(changes = []) {
     setView(notice(changes) + emptyState(t('cart_empty'), pill(t('shop_categories'), { href: '/#categories', attrs: 'data-close' }), true), '');
     return;
   }
-  setView(stepsHead(1) + notice(changes) + lines.map((l, i) => {
+  setView(stepsHead(1) + notice(changes) + benefit() + lines.map((l, i) => {
     const p = find(l.code), c = categories.find(x => x.slug === p.category);
     return `<div class="line" style="${tileStyle(c?.color)}"><a href="${productUrl(p)}" tabindex="-1" aria-hidden="true">${frame(p.photos?.[0], p.category, { sizes: '76px', widths: [200, 400] })}</a><div>
       <p class="line-name"><a href="${productUrl(p)}">${esc(pick(p, 'name'))}</a></p>
-      <p class="card-meta"><bdi>${esc(l.code)}</bdi>${l.option ? ` · ${sizeText(l.option)}` : ''}</p>
+      <p class="card-meta"><bdi>${esc(l.code)}</bdi>${l.option ? ` · ${sizeText(l.option)}` : ''}${offerOn(settings) && !inOffer(p, settings) ? ` · ${t('offer_out')}` : ''}</p>
       <p class="num"><b>${formatPrice(l.price * l.qty)}</b></p>
       <div class="line-row">${stepper(l.qty, i)}<button type="button" class="link-btn" data-remove="${i}">${t('remove')}</button></div></div></div>`;
-  }).join('') + benefit() + suggestion(), sums() + pill(t('continue_delivery'), { attrs: 'data-step2' }));
+  }).join('') + suggestion(), sums() + pill(t('continue_delivery'), { attrs: 'data-step2' }));
 }
 
 export const govOptions = selected => GOVERNORATES.map(g => `<option value="${g[0]}"${g[0] === selected ? ' selected' : ''}>${g[getLang() === 'en' ? 1 : 0]}</option>`).join('');

@@ -9,7 +9,7 @@ const TIMEZONE = 'Asia/Baghdad';
 const CACHE_SECONDS = 600;
 const CHUNK = 30000; // characters; Arabic is 2-3 bytes each, so a chunk stays under 90 KB
 const TOKEN_DAYS = 30;
-const SCRIPT_VERSION = 4; // the launch script had no number. The site reads it and hides what an older script can't do
+const SCRIPT_VERSION = 5; // the launch script had no number. The site reads it and hides what an older script can't do
 const SITE_URL = 'https://qstoreiq.com';
 
 const HEADERS = {
@@ -175,9 +175,15 @@ const SEED_SETTINGS = [
   ["delivery_fees", "", "مثال: نينوى=3000; *=5000 (النجمة = باقي المحافظات)"],
   ["delivery_days", "", "مثال: نينوى=1-2; *=2-4"],
   ["offer_type", "", "third_free أو percent أو tiers أو فارغ"],
-  ["offer_value", "", "percent: 20 · tiers: 3=3000; 4=6000 · third_free: فارغ أو 1"],
+  ["offer_value", "", "percent: 20 · tiers: 2=5; 3=10 (قطع=خصم) أو 50000=5 (مبلغ=خصم) · third_free: فارغ أو 1"],
   ["offer_categories", "", "أقسام العرض، بينها فارزة. فارغ = كل المنتجات"],
   ["offer_ends", "", "مثال: 2027-01-31"],
+  ["offer_starts", "", "أول يوم للعرض. مثال: 2027-01-01"],
+  ["offer_skip", "", "أكواد منتجات تبقى خارج العرض. مثال: PBN-001, GKR-002"],
+  ["offer_skip_reduced", "FALSE", "TRUE = المنتج اللي نزل سعره يبقى خارج العرض"],
+  ["offer_max", "", "أعلى خصم بالطلب الواحد. مثال: 15000"],
+  ["offer_off_home", "FALSE", "TRUE = العرض يطلع بس بصفحة العروض"],
+  ["free_delivery_stays", "FALSE", "TRUE = التوصيل علينا يبقى حتى بغير أيام العرض"],
   ["free_delivery_pieces", "", "مثال: 2"],
   ["free_delivery_from", "", "مثال: 50000"],
   ["how_video_url", "", "رابط ريل من صفحتنا"],
@@ -1219,10 +1225,14 @@ const WRITES = {
       if (!/^9647\d{9}$/.test(input.whatsapp_number)) throw apiError_('bad_whatsapp', 'رقم الواتساب لازم يكون بصيغة 9647XXXXXXXXX', 'whatsapp_number');
     }
     Object.keys(input).forEach(k => { input[k] = checkSetting_(k, input[k]); });
-    if (input.offer_type || input.offer_value) {
+    if ('offer_type' in input || 'offer_value' in input) {
       const now = settings_(), type = 'offer_type' in input ? input.offer_type : now.offer_type, value = String('offer_value' in input ? input.offer_value : now.offer_value || '');
       const ok = { percent: /^\d{1,2}$/, tiers: /^\d+=\d+(; \d+=\d+)*$/, third_free: /^\d{0,2}$/ }[type];
-      if (type && !ok.test(value)) throw apiError_('bad_offer', { percent: 'قيمة العرض: نسبة مثل 20', tiers: 'قيمة العرض: مثل 3=3000; 4=6000', third_free: 'قيمة العرض: فارغة، أو 1 لقطعة وحدة بالطلب' }[type], 'offer_value');
+      if (type && !ok.test(value)) throw apiError_('bad_offer', { percent: 'قيمة العرض: نسبة مثل 20', tiers: 'قيمة العرض: مثل 2=5; 3=10 أو 50000=5', third_free: 'قيمة العرض: فارغة، أو 1 لقطعة وحدة بالطلب' }[type], 'offer_value');
+    }
+    if (input.offer_starts || input.offer_ends) {
+      const now = settings_(), day = k => String((k in input ? input[k] : now[k]) || '');
+      if (day('offer_starts') && day('offer_ends') && day('offer_ends') < day('offer_starts')) throw apiError_('bad_offer', 'آخر يوم صار قبل أول يوم', 'offer_ends');
     }
     [['Settings', SEED_SETTINGS], ['PrivateSettings', SEED_PRIVATE]].forEach(([tab, seed]) => {
       const known = seed.map(s => s[0]), mine = Object.keys(input).filter(k => known.indexOf(k) >= 0), add = [];
@@ -1280,10 +1290,13 @@ function checkSetting_(key, value) {
     case 'delivery_fees': return pairs((n, x) => gov(n) && /^\d{1,6}$/.test(x), 'نينوى=3000; *=5000');
     case 'delivery_days': return pairs((n, x) => gov(n) && /^\d{1,2}(-\d{1,2})?$/.test(x), 'نينوى=1-2; *=2-4');
     case 'custom_prices': return pairs((n, x) => /\d/.test(n) && /^\d{3,7}$/.test(x), '40×50=45000; 60×75=65000');
-    case 'offer_value': return /=/.test(v) ? pairs((n, x) => /^\d+$/.test(n) && /^\d+$/.test(x), '3=3000; 4=6000') : v.replace(/[%\s]/g, '');
+    case 'offer_value': return /=/.test(v) ? pairs((n, x) => /^\d+$/.test(n) && /^\d+$/.test(x), '2=5; 3=10') : v.replace(/[%\s]/g, '');
     case 'offer_type': return ['third_free', 'percent', 'tiers'].indexOf(v) >= 0 ? v : no('نوع العرض: third_free أو percent أو tiers');
-    case 'offer_ends': return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : no('التاريخ لازم يكون مثل 2027-01-31');
+    case 'offer_starts': case 'offer_ends': return /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(v) ? v : no('التاريخ لازم يكون مثل 2027-01-31');
     case 'offer_categories': split_(v).forEach(findCategory_); return split_(v).join(', ');
+    case 'offer_max': { const n = v.replace(/[,\s]/g, ''); return /^\d{3,7}$/.test(n) ? n : no('اكتب مبلغ بالدينار. مثال: 15000'); }
+    // A code that isn't in the shop any more changes nothing, so it is left out without a word.
+    case 'offer_skip': { const have = readTable_('Products', []).rows.map(r => r.code); return split_(v).map(x => x.toUpperCase()).filter(x => have.indexOf(x) >= 0).join(', '); }
     case 'parcel_check': return ['all', 'nineveh', 'outside'].indexOf(v) >= 0 ? v : no('اختار: all أو nineveh أو outside');
     case 'price_bands': { const n = split_(v).map(Number); return n.length === 2 && n[0] > 0 && n[1] > n[0] ? n.join(', ') : no('رقمين، الأصغر أول. مثال: 15000, 25000'); }
     case 'free_delivery_pieces': case 'free_delivery_from': case 'gift_wrap_price': case 'custom_days': {

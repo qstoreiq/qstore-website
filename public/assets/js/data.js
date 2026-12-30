@@ -160,6 +160,14 @@ export function withCategory(p, category = {}) {
 /** "a | b | c" → ['a', 'b', 'c'] */
 export const items = text => String(text || '').split(/[|\n]/).map(x => x.trim()).filter(Boolean);
 
+/** Departments that hold more than one craft: there the name or a tag decides. Each Giiker game is played differently, and the pixel sticker books stand among the kids' sheets. */
+const MIXED = {
+  'giiker': [['giiker-super-slide', /slid|سلايد/i], ['giiker-super-blocks', /block|بلوك/i], ['giiker-tic-tac-toe', /tic.?tac|bolt|تيك.?تاك|[اإ]كس.?[اأ]و|\bx ?o\b/i]],
+  'kids-sheets': [['pixel-stickers', /بي?كسل|pixel/i]],
+};
+/** The craft of a product, for its figure and its search words. Nearly always its department. */
+export const craftOf = p => MIXED[p.category]?.find(([, words]) => words.test([p.name_ar, p.name_en, ...(p.tags || [])].join(' ')))?.[0] || p.category;
+
 /** The departments for menus and lists: only those that have products, sold out or not. The address of an empty one still works. */
 export const filled = ({ categories, all }) => categories.filter(c => all.some(p => p.category === c.slug));
 

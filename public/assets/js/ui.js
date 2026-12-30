@@ -1,8 +1,8 @@
 // Shared pieces: header, footer, menu, cards, drawer, toast, favorites, search.
-import { t, pick, getLang, setLang, formatPrice, applyStatic } from './i18n.js';
+import { t, pick, getLang, setLang, formatPrice, percentText, applyStatic } from './i18n.js';
 import { FALLBACK_SETTINGS, SITE_URL } from './config.js';
-import { isPreview, loadCatalog, searchProducts, filled, esc, imgAttrs, drawing, prices, favs, toggleFav, visitorId } from './data.js';
-import { inOffer, offerEnded } from './pricing.js';
+import { isPreview, loadCatalog, searchProducts, filled, esc, imgAttrs, drawing, prices, available, favs, toggleFav, visitorId } from './data.js';
+import { inOffer, offerEnded, offerWaits, offerOn, isReduced } from './pricing.js';
 
 export const LOGO = '/assets/img/logo.webp';
 export const QMAN = '/assets/img/qman.webp';
@@ -31,6 +31,7 @@ const PATHS = {
   gear: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M2 12h3M19 12h3M4.900 4.900L7 7M17 17l2.100 2.100M4.900 19.100L7 17M17 7l2.100-2.100',
   crop: 'M7 2v15h15M2 7h15v15',
   bell: 'M6 10a6 6 0 0112 0v5l2 2H4l2-2zM10 20h4',
+  tag: 'M4 4h8l8.500 8.500-8 8L4 12zM8 8h.01',
   up: 'M12 19V5M6 11l6-6 6 6',
   down: 'M12 5v14M6 13l6 6 6-6',
   camera: 'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3.500 3.500 0 100 7 3.500 3.500 0 000-7z',
@@ -72,8 +73,10 @@ export const pill = (label, { href = '', kind = 'primary', cls = '', attrs = '' 
 const NEW_TAB = 'target="_blank" rel="noopener"';
 export const outLink = (label, href) => (/^https:\/\//.test(href || '') ? `<a class="text-link" href="${esc(href)}" ${NEW_TAB}>${esc(label)}</a>` : '');
 
-/** The offer card's title while an offer is on, or ''. It disappears by itself after offer_ends. */
-export const offerTitle = s => (s.promo_on === true && !offerEnded(s) ? pick(s, 'promo_title') : '');
+/** The owner's own title, or ''. It comes and goes with the days of the offer. */
+export const offerTitle = s => (s.promo_on === true && !offerWaits(s) && !offerEnded(s) ? pick(s, 'promo_title') : '');
+/** What the offer is called: the owner's title, or "خصم 20%" when everything has the same discount. */
+export const offerName = s => offerTitle(s) || (s.offer_type === 'percent' && offerOn(s) ? t('offer_flat', { off: percentText(s.offer_value) }) : '');
 
 export const MAX_QTY = 99;
 /** − 1 + control. Buttons carry data-qty="1|-1" and data-i. */
@@ -110,8 +113,8 @@ export const orderUrl = (token, code) => `${location.hostname.endsWith(new URL(S
 export const heart = p => `<button type="button" class="heart" data-fav="${esc(p.code)}" aria-pressed="${favs().includes(p.code)}" aria-label="${esc(t('fav_add', { name: pick(p, 'name') }))}">${icon('heart')}</button>`;
 
 export function offerTag(p) {
-  const s = catalog?.settings || {}, title = offerTitle(s);
-  return title && inOffer(p.category, s) ? `<span class="offer-tag">${esc(title)}</span>` : '';
+  const s = catalog?.settings || {}, title = offerName(s);
+  return title && inOffer(p, s) ? `<span class="offer-tag">${esc(title)}</span>` : '';
 }
 
 export function productCard(p, category, why = '', first = false) {
@@ -202,7 +205,11 @@ let catalog = null;
 let cartCount = 0;
 
 const PAGES = [['/gifts', 'gifts_title'], ['/about', 'about_us'], ['/delivery', 'p_delivery'], ['/faq', 'faq_title'], ['/privacy', 'privacy_link']];
-const pageLinks = () => PAGES.map(([href, key]) => `<li><a href="${href}">${t(key)}</a></li>`).join('');
+/** A product to show under "price drops". */
+export const isDrop = p => available(p) && isReduced(p);
+/** Is there anything on /offers? Its link shows only then. */
+export const hasOffers = ({ settings: s, products }) => offerOn(s) || products.some(isDrop);
+const pageLinks = pages => pages.map(([href, key]) => `<li><a href="${href}">${t(key)}</a></li>`).join(''), offersLink = () => (catalog && hasOffers(catalog) ? `<li><a href="/offers"><i class="dot"></i>${t('offers_title')}</a></li>` : '');
 const socials = s => ['instagram', 'facebook', 'tiktok'].filter(k => /^https?:\/\//.test(s[`${k}_url`] || ''))
   .map(k => `<li><a href="${esc(s[`${k}_url`])}" ${NEW_TAB}>${t(k)}</a></li>`).join('');
 const categoryLinks = () => (catalog ? filled(catalog) : [])
@@ -258,7 +265,7 @@ function renderFooter() {
   <div class="footer-in"><div class="wrap footer-grid">
     <div><a class="footer-logo" href="/" aria-label="QStore — ${t('home')}"><img src="${LOGO}" alt="" width="171" height="216" loading="lazy"></a><p class="slogan">${t('story_title')}</p></div>
     <div><h2>${t('categories')}</h2><ul class="footer-two">${categoryLinks()}</ul></div>
-    <div><h2 class="latin">QStore</h2><ul>${pageLinks()}</ul></div>
+    <div><h2 class="latin">QStore</h2><ul>${offersLink()}${pageLinks(PAGES)}</ul></div>
     <div class="footer-contact">${contactBlock()}</div></div>
     <p class="wrap copyright"><bdi dir="ltr">© 2026 QStore</bdi></p></div>`;
 }
@@ -274,7 +281,7 @@ function renderExtras() {
 function openMenu() {
   const d = openDrawer({
     title: t('menu'), cls: 'menu-drawer',
-    body: `<ul class="menu-list"><li><button type="button" data-open-favs>${icon('heart')}${t('favs')}</button></li><li><button type="button" data-menu-lang>${t('other_lang')}</button></li>${categoryLinks()}${pageLinks()}</ul><div class="menu-contact">${contactBlock()}</div>`,
+    body: `<ul class="menu-list">${offersLink()}<li><button type="button" data-open-favs>${icon('heart')}${t('favs')}</button></li><li><button type="button" data-menu-lang>${t('other_lang')}</button></li>${categoryLinks()}${pageLinks(PAGES)}</ul><div class="menu-contact">${contactBlock()}</div>`,
   });
   d.addEventListener('click', e => {
     if (e.target.closest('[data-menu-lang]')) { closeDrawer(d); setLang(getLang() === 'ar' ? 'en' : 'ar'); }

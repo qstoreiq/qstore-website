@@ -4,10 +4,12 @@ import { t, pick, getLang, setLang, formatPrice, GOVERNORATES } from './i18n.js'
 import './admin-text.js';
 import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc, local, available, cleanSocial, socialUrl } from './data.js';
 import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, stepList, track, when, orderUrl, frame, tileStyle, sizeText, stepper, MAX_QTY, LOGO } from './ui.js';
-import { byPlace, list, deliveryDays, quote } from './pricing.js';
-import { govName, daysText, dateWords, sumRows, savedLines, savedSums, STEPS, rank, orderPath, orderNumber, newToken, orderParts } from './content.js';
+import { byPlace, list, deliveryDays, quote, lineOf } from './pricing.js';
+import { govName, daysText, dateWords, dayWords, baghdadDay, sumRows, savedLines, savedSums, STEPS, rank, orderPath, orderNumber, newToken, orderParts } from './content.js';
 import { readMessage, orderPhone, tidySize, excelFile } from './admin-orders.js';
 import { support, phoneId, deviceName, switchOn, switchOff, keepOn } from './admin-alert.js';
+import { uid, field, input, area, lines, chooser, select, toggle, saveBar, backTo, bind, live, showErrors, saving, ordersText } from './admin-form.js';
+import { offersView, offerState } from './admin-offer.js';
 
 const main = document.getElementById('main');
 const COLORS = ['coral', 'mustard', 'teal', 'sky', 'pink', 'sage', 'lilac', 'brick'];
@@ -205,25 +207,10 @@ async function uploadPhoto(p) {
 const thumb = (photo, slug) => (photo ? imgAttrs(photo, [400], '46vw')
   : `src="data:image/svg+xml,${encodeURIComponent(drawing(slug).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"'))}"`);
 
-/* ==================== Small form pieces ==================== */
+/* ==================== Small form pieces (the rest is in admin-form.js) ==================== */
 
-let ids = 0;
-const uid = name => `f${++ids}-${name}`; // several forms live on this page at once
-const field = (name, label, control, id = name, hint = '') => `<div class="field"><label for="${id}">${label}</label>${control}<p class="field-error" data-error="${name}" hidden></p>${hint ? `<p class="note">${hint}</p>` : ''}</div>`;
-const input = (name, label, value, extra = '', id = uid(name), hint = '') => field(name, label, `<input id="${id}" data-f="${name}" value="${esc(value)}" ${extra}>`, id, hint);
-const area = (name, label, value, id = uid(name), extra = '', hint = '') => field(name, label, `<textarea id="${id}" data-f="${name}" ${extra}>${esc(value)}</textarea>`, id, hint);
-/** A list, one item per line. The Sheet keeps it as "a | b". */
-const lines = (name, label, value, example = '', id = uid(name), hint = '') => field(name, `${label} <small>(${t('a_one_per_line')})</small>`,
-  `<textarea id="${id}" data-f="${name}" data-lines placeholder="${esc(example)}">${esc(items(value).join('\n'))}</textarea>`, id, hint);
-/** Several choices from a short list, kept as "a, b". */
-const chooser = (name, label, value, options, hint = '') => `<fieldset class="choose"><legend>${label}</legend><div class="wrap-chips">${options.map(([v, text]) =>
-  `<button type="button" class="chip" data-choose="${name}" value="${esc(v)}" aria-pressed="${list(value).includes(v)}">${esc(text)}</button>`).join('')}</div><p class="field-error" data-error="${name}" hidden></p>${hint ? `<p class="note">${hint}</p>` : ''}</fieldset>`;
 const tagField = (value, label = t('a_tags')) => `${input('tags', label, value, 'dir="auto"')}<div class="wrap-chips subjects">${SUBJECTS.map(x =>
   `<button type="button" class="chip" data-subject="${x}" aria-pressed="${list(value).includes(x)}">${x}</button>`).join('')}</div>`;
-const select = (name, label, value, options, id = uid(name)) => field(name, label,
-  `<select id="${id}" data-f="${name}">${options.map(([v, text]) => `<option value="${esc(v)}"${v === (value || '') ? ' selected' : ''}>${esc(text)}</option>`).join('')}</select>`, id);
-const toggle = (name, label, on) => `<label class="switch"><input type="checkbox" role="switch" data-f="${name}"${on ? ' checked' : ''}><i></i><span>${label}</span></label>`;
-const saveBar = label => `<div class="save-bar"><p class="save-error" role="alert"></p><button type="button" class="pill pill-primary pill-wide" data-save><span>${label}</span></button></div>`;
 const categoryOptions = () => db.categories.map(c => [c.slug, pick(c, 'name')]);
 const productLink = code => `<a class="text-link" href="/p/${encodeURIComponent(code)}?fresh=1" target="_blank" rel="noopener">${t('a_view_site')}${icon('arrow', 'flip')}</a>`;
 
@@ -242,29 +229,6 @@ function productReply(p) {
 }
 const categoryReply = c => `هلا بيك. كل الأشكال والأسعار هنا: ${SITE_URL}/c/${encodeURIComponent(c.slug)}?utm_source=reply`;
 const copyReply = text => copyText(text, t('a_reply_copied'));
-
-/** Keeps `draft` equal to what is typed or tapped, so redrawing never loses text. */
-function bind(root, draft, onChange = () => {}) {
-  const clean = name => { const error = root.querySelector(`[data-error="${name}"]`); if (error) error.hidden = true; onChange(name); };
-  root.addEventListener('input', e => {
-    const name = e.target.dataset.f;
-    if (!name) return;
-    draft[name] = e.target.type === 'checkbox' ? e.target.checked : 'lines' in e.target.dataset ? items(e.target.value).join(' | ') : e.target.value;
-    if (name === 'tags') root.querySelectorAll('[data-subject]').forEach(b => b.setAttribute('aria-pressed', list(draft.tags).includes(b.dataset.subject)));
-    clean(name);
-  });
-  root.addEventListener('click', e => {
-    const b = e.target.closest('[data-choose], [data-subject]');
-    if (!b) return;
-    const name = b.dataset.choose || 'tags', value = b.value || b.dataset.subject, now = list(draft[name]), on = !now.includes(value);
-    draft[name] = (on ? [...now, value] : now.filter(x => x !== value)).join(name === 'tags' ? '، ' : ', ');
-    b.setAttribute('aria-pressed', on);
-    if (name === 'tags') root.querySelector('[data-f="tags"]').value = draft.tags;
-    clean(name);
-  });
-}
-/** For views whose draft is replaced: bind() keeps working on the newest one. */
-const live = get => new Proxy({}, { get: (_, k) => get()[k], set: (_, k, v) => { get()[k] = v; return true; } });
 
 /** A box for one photo. draft[name] = the saved photo, fresh[name] = a new one waiting for upload. */
 function photoSlot(name, label, { draft, fresh }) {
@@ -294,31 +258,6 @@ async function uploadSlots({ draft, fresh }, label) {
   const names = Object.keys(fresh);
   for (const [i, name] of names.entries()) { label(t('a_uploading', { n: i + 1, total: names.length })); draft[name] = await uploadPhoto(fresh[name]); delete fresh[name]; }
   label(t('a_saving'));
-}
-
-function showErrors(root, errors) {
-  root.querySelectorAll('[data-error]').forEach(p => { p.textContent = errors[p.dataset.error] || ''; p.hidden = !errors[p.dataset.error]; });
-  root.querySelector('.save-error').textContent = Object.keys(errors).length ? t('a_check_fields') : '';
-  const first = root.querySelector('[data-error]:not([hidden])');
-  first?.closest('details')?.setAttribute('open', '');
-  first?.scrollIntoView({ block: 'center' });
-  return !Object.keys(errors).length;
-}
-
-/** Disables the save button while `work` runs and shows any error next to it. */
-async function saving(root, work) {
-  const button = root.querySelector('[data-save]'), label = button.querySelector('span'), text = label.textContent, error = root.querySelector('.save-error');
-  if (button.disabled) return;
-  button.disabled = true;
-  error.textContent = '';
-  label.textContent = t('a_saving');
-  try { await work(text2 => { label.textContent = text2; }); } catch (err) {
-    if (err.field && root.querySelector(`[data-error="${err.field}"]`)) showErrors(root, { [err.field]: err.message }); // next to the field it is about
-    else error.textContent = err.message;
-  } finally {
-    button.disabled = false;
-    label.textContent = text;
-  }
 }
 
 /* ==================== Options editor (size + price rows) ==================== */
@@ -488,7 +427,7 @@ function upsert(p) {
 
 const views = {}; // name → {el, draw}. Views are hidden, not destroyed, so typed text survives changing tabs.
 const TABS = [['products', 'a_products', 'grid'], ['add', 'a_add', 'plus'], ['orders', 'a_orders', 'orders'], ['numbers', 'a_numbers', 'chart'], ['more', 'a_more_tab', 'dots']];
-const UNDER = { edit: 'products', bulk: 'add', chat: 'orders', alerts: 'more', categories: 'more', reviews: 'more', settings: 'more' }; // which tab stays lit
+const UNDER = { edit: 'products', bulk: 'add', chat: 'orders', alerts: 'more', offers: 'more', categories: 'more', reviews: 'more', settings: 'more' }; // which tab stays lit
 let current = 'products', editor = null;
 
 function show(name) {
@@ -506,7 +445,6 @@ function addView(name, build) {
   main.append(el);
   views[name] = { el, ...build(el) };
 }
-const backTo = tab => `<button type="button" class="back-pill" data-tab="${tab}">${icon('arrow', 'flip')}${t('a_back')}</button>`;
 
 /* ---------- Products ---------- */
 
@@ -772,6 +710,14 @@ async function reloadNow(button) {
   try { await reloadOrders(); } catch (err) { toast(err.message, 'close'); } finally { button.disabled = false; }
 }
 
+/** "اليوم الأربعاء، 30 كانون الأول", the near day in bold. A cell that was changed by hand may hold no date. */
+function dayTitle(day) {
+  if (!/^\d{4}-\d\d-\d\d$/.test(day) || isNaN(new Date(day))) return t('a_no_day');
+  const near = day === baghdadDay() ? t('a_today') : day === baghdadDay(1) ? t('a_yesterday') : '';
+  return `${near ? `<b>${near}</b> ` : ''}${dayWords(day)}`;
+}
+const dayOf = o => String(o.created_at).slice(0, 10), timeOf = o => `<bdi dir="ltr">${esc(String(o.created_at).slice(11, 16))}</bdi>`;
+
 const stepName = x => (STATUS.includes(x) ? t(`a_st_${x}`) : esc(x));
 const stepsOf = all => all.filter(x => x !== 'packed' || db.script >= 2); // the script of the launch doesn't know this step
 // Two customers can share a number, so an order is named by its secret. The orders of an older script have none.
@@ -786,6 +732,17 @@ function since(o) {
 const isStuck = o => rank(o.status) < rank('delivered') && Date.now() - new Date(since(o).length > 16 ? since(o) : `${since(o).replace(' ', 'T')}:00+03:00`) > 3 * 864e5;
 /** The day and who did it. Someone may have typed something else into the cell by hand. */
 const goneSince = o => [/^\d{4}-\d\d-\d\d/.test(o.deleted_at) ? t('a_gone', { date: dateWords(o.deleted_at.slice(0, 10)) }) : t('a_bin'), esc(o.deleted_by)].filter(Boolean).join(' · ');
+/**
+ * For the team, before a new order is confirmed: it takes more off than the offer gives, or a price is lower than on the site.
+ * Then a page stayed open since the offer changed, or someone played with the numbers. An order from a chat is the team's own word.
+ */
+function moneyMarks(o) {
+  if (o.status !== 'new' || !o.lines?.length || /^chat-/.test(o.source || '')) return [];
+  const product = l => db.products.find(p => p.code === l.c), at = Date.parse(o.created_at);
+  const given = quote({ lines: o.lines.map(l => lineOf(product(l), l.u, l.q)) }, db.settings, at || undefined).discount;
+  const cheap = o.lines.map(l => { const p = product(l), now = p?.options.length ? p.options.find(x => x.label === l.s)?.price : p?.price_iqd; return now > l.u && t('a_check_price', { name: esc(pick(p, 'name')), a: formatPrice(l.u), b: formatPrice(now) }); });
+  return [o.discount > given && t('a_check_off', { a: formatPrice(o.discount), b: formatPrice(given) }), ...cheap].filter(Boolean);
+}
 const orderMarks = o => (o.deleted_at ? [goneSince(o)] : [o.returned_before > 0 && t('a_warn_ret', { r: o.returned_before }), isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) })].filter(Boolean));
 
 /** What the team is asked before orders are deleted. It names the ones that are not cancelled, so a real order isn't deleted by mistake. */
@@ -877,8 +834,8 @@ function openOrder(o, onChange) {
   }
 
   function draw() {
-    const page = orderPage(o), marks = orderMarks(o), inFoot = foot.contains(document.activeElement);
-    body.innerHTML = `<p class="order-head"><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span><small class="num">${when(o.created_at)}</small></p>
+    const page = orderPage(o), marks = [...orderMarks(o), ...moneyMarks(o)], inFoot = foot.contains(document.activeElement);
+    body.innerHTML = `<p class="order-head"><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span><small class="num">${dayTitle(dayOf(o))} · ${timeOf(o)}</small></p>
       ${marks.map(x => `<p class="notice">${x}</p>`).join('')}${o.team_note ? `<p class="notice"><b>${t('a_team_note')}</b><br>${esc(o.team_note)}</p>` : ''}
       ${details()}${message()}<div class="order-tools order-more">${page ? pill(t('a_order_page'), { kind: 'secondary', href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${db.script >= 2 && !o.deleted_at ? pill(t('a_order_edit'), { kind: 'secondary', attrs: 'data-edit-order' }) : ''}</div>
       <h3>${t('step_products')}</h3>${savedLines(o, db.products, db.categories)}${savedSums(o)}<h3>${t('a_steps')}</h3>${timeline()}
@@ -974,10 +931,24 @@ function ordersView(el) {
   const isWhole = x => !x.status && x.total <= x.orders.length;
 
   const card = (o, i) => `<article class="order" data-no="${esc(o.order_no)}"><button type="button" class="order-open" data-order="${i}"${chosen ? ` aria-pressed="${isChosen(o)}"` : ''}>
-    <span class="order-head"><b><bdi dir="ltr">${esc(o.order_no)}</bdi></b><small class="num">${when(o.created_at)}</small></span>
+    <span class="order-head"><b><bdi dir="ltr">${esc(o.order_no)}</bdi></b><small class="num">${timeOf(o)}</small></span>
     <span class="order-head"><span><b>${esc(o.name)}</b> · ${esc(govName(o.gov))}</span><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span></span>
     <span class="num">${t('kit_pieces')}: ${Number(o.pieces) || 0} · <b>${formatPrice(o.total)}</b>${o.gift ? ` · ${t('a_order_gift')}` : ''}</span>
     ${orderMarks(o).map(x => `<span class="order-mark">${x}</span>`).join('')}</button></article>`;
+  /**
+   * The orders under their day, the newest day first. The number beside a day counts all its orders in this list, also those behind "show more".
+   * cut = older orders are not on this phone: then the last day may be missing some, and shows no number.
+   */
+  function days(some, cut) {
+    const all = shown(), count = new Map(), groups = [];
+    some.forEach(o => count.set(dayOf(o), (count.get(dayOf(o)) || 0) + 1));
+    some.slice(0, filter.limit).forEach(o => {
+      if (groups.at(-1)?.day !== dayOf(o)) groups.push({ day: dayOf(o), cards: [] });
+      groups.at(-1).cards.push(card(o, all.indexOf(o)));
+    });
+    const last = dayOf(some.at(-1));
+    return groups.map(({ day, cards }) => `<section class="order-group"><h2 class="order-day"><span>${dayTitle(day)}</span>${cut && day === last ? '' : `<small class="num">${ordersText(count.get(day))}</small>`}</h2>${cards.join('')}</section>`).join('');
+  }
   const say = html => { const note = el.querySelector('.search-note'); if (note) note.innerHTML = html; };
 
   /** The numbers beside the steps are left out while only a part of what was found is here. */
@@ -999,10 +970,10 @@ function ordersView(el) {
     if (chosen) el.querySelector('.pick-bar [data-save]').disabled = !chosen.length;
   }
   function drawList() {
-    const all = shown(), some = listed().map(o => card(o, all.indexOf(o))), rest = found ? found.total - all.length : filter.status ? 0 : older();
+    const all = shown(), some = listed(), rest = found ? found.total - all.length : filter.status ? 0 : older();
     const box = el.querySelector('.orders');
     box.removeAttribute('aria-busy');
-    box.innerHTML = (some.length ? some.slice(0, filter.limit).join('') : emptyState(t('a_no_orders')))
+    box.innerHTML = (some.length ? days(some, rest > 0) : emptyState(t('a_no_orders')))
       + (some.length > filter.limit ? `<p class="more">${pill(t('show_more'), { kind: 'secondary', attrs: 'data-more' })}</p>` : rest > 0 ? `<p class="note">${t('a_newest', { n: all.length, all: all.length + rest })}</p>` : '');
     say(found && words() ? t('search_count', { n: found.total }) : '');
     drawFilter();
@@ -1161,7 +1132,7 @@ function chatView(el) {
     return p && (o || !l.option) ? { ...l, name_ar: p.name_ar, name_en: p.name_en, size: p.size, price: o ? o.price : p.price_iqd, photo: p.photos[0] || '', category: p.category } : l; // deleted since: as it was then
   }
   const all = () => draft.lines.map(real), isGift = () => draft.gift && db.settings.gift_on !== false;
-  const sum = () => quote({ lines: all().filter(l => l.code), unlisted: all().filter(l => !l.code), gov: draft.gov, gift: isGift(), agreed: dinars(draft.agreed) }, db.settings);
+  const sum = () => quote({ lines: all().filter(l => l.code).map(l => lineOf(db.products.find(p => p.code === l.code) || l, l.price, l.qty)), unlisted: all().filter(l => !l.code), gov: draft.gov, gift: isGift(), agreed: dinars(draft.agreed) }, db.settings);
 
   /* Lines, search results and sums are drawn alone, so that the box someone types in is never drawn again. */
 
@@ -1361,7 +1332,7 @@ function numbersView(el) {
 function moreView(el) {
   const draw = () => {
     el.innerHTML = `<h1 class="title">${t('a_more_tab')}</h1>
-      <div class="more-list">${[...(views.alerts ? [['alerts', 'bell']] : []), ['categories', 'layers'], ['reviews', 'heart'], ['settings', 'gear']].map(([name, ic]) => `<button type="button" data-tab="${name}">${icon(ic)}<span>${t(`a_${name}`)}</span>${icon('arrow', 'flip')}</button>`).join('')}</div>
+      <div class="more-list">${[['offers', 'tag'], ...(views.alerts ? [['alerts', 'bell']] : []), ['categories', 'layers'], ['reviews', 'heart'], ['settings', 'gear']].map(([name, ic]) => `<button type="button" data-tab="${name}">${icon(ic)}<span>${t(`a_${name}`)}${name === 'offers' ? `<small>${t(`a_of_state_${offerState(db.settings)}`)}</small>` : ''}</span>${icon('arrow', 'flip')}</button>`).join('')}</div>
       <div class="settings-tools">${pill(t('a_refresh_site'), { kind: 'secondary', attrs: 'data-refresh' })}<button type="button" class="back-pill" data-lang>${t('other_lang')}</button><button type="button" class="back-pill" data-logout>${t('a_logout')}</button></div>`;
   };
   el.addEventListener('click', async e => {
@@ -1511,7 +1482,7 @@ function reviewsView(el) {
   const mark = () => { dirty = true; };
 
   function form() {
-    const { draft } = state, code = `codes-${++ids}`;
+    const { draft } = state, code = uid('codes');
     return `<div class="category-form">${photoSlot('photo', t('a_photo'), state)}
       ${input('name', t('a_r_name'), draft.name, 'dir="auto" maxlength="60"')}
       ${select('gov', t('a_r_gov'), draft.gov, [['', '—'], ...GOVERNORATES.map(([ar]) => [ar, govName(ar)])])}
@@ -1565,7 +1536,6 @@ function reviewsView(el) {
 const GROUPS = [
   ['a_g_contact', ['whatsapp_number', 'return_phone', 'instagram_url', 'facebook_url', 'tiktok_url', 'address*', 'hours*', 'licence_no']],
   ['a_g_delivery', ['delivery_fees', 'delivery_days', 'parcel_check', 'free_delivery_pieces', 'free_delivery_from', 'delivery_note*']],
-  ['a_g_offers', ['offer_type', 'offer_value', 'offer_categories', 'offer_ends', 'promo_on', 'promo_title*', 'promo_text*']],
   ['a_g_gifts', ['gift_on', 'gift_wrap_price']],
   ['a_g_hero', ['announce*', 'hero_line1*', 'hero_line2*', 'hero_sub*', 'hero_photo', 'how_video_url']],
   ['a_g_trust', ['trust_1_title*', 'trust_1_text*', 'trust_2_title*', 'trust_2_text*', 'trust_3_title*', 'trust_3_text*', 'trust_4_title*', 'trust_4_text*']],
@@ -1573,38 +1543,39 @@ const GROUPS = [
   ['a_g_shop', ['show_sold_out', 'price_bands', 'social_on', 'track_on']],
   ['a_g_marketing', ['meta_pixel_id']],
   ['a_g_alerts', ['alert_wait_minutes', 'alert_quiet', 'alert_email', 'team_names', 'order_page_days']], // private: their own tab in the Sheet
-]; // * = one field per language
+]; // * = one field per language. The offers have a page of their own: admin-offer.js
 const NEEDS = { social_on: 2, track_on: 3 }; // hidden while the script in Google is older than this
 const EXAMPLES = {
   whatsapp_number: '9647XXXXXXXXX', return_phone: '07XXXXXXXXX', instagram_url: 'https://www.instagram.com/…', facebook_url: 'https://www.facebook.com/…', tiktok_url: 'https://www.tiktok.com/@…',
-  delivery_fees: 'نينوى=3000; *=5000', delivery_days: 'نينوى=1-2; *=2-4', free_delivery_pieces: '2', free_delivery_from: '50000', offer_value: '20', gift_wrap_price: '2000',
+  delivery_fees: 'نينوى=3000; *=5000', delivery_days: 'نينوى=1-2; *=2-4', free_delivery_pieces: '2', free_delivery_from: '50000', gift_wrap_price: '2000',
   price_bands: '15000, 25000', how_video_url: 'https://www.instagram.com/reel/…', meta_pixel_id: '123456789012345',
   alert_wait_minutes: '60', alert_quiet: '23-9', alert_email: 'name@gmail.com', team_names: 'سارة\nعلي', order_page_days: '60',
 };
 const HINTS = {
   delivery_fees: 'a_h_delivery_fees', delivery_days: 'a_h_delivery_days', free_delivery_pieces: 'a_h_empty_off', free_delivery_from: 'a_h_empty_off',
-  offer_value: 'a_h_offer_value', offer_ends: 'a_h_offer_ends', gift_wrap_price: 'a_h_gift_wrap', meta_pixel_id: 'a_h_meta_pixel',
+  gift_wrap_price: 'a_h_gift_wrap', meta_pixel_id: 'a_h_meta_pixel',
   alert_wait_minutes: 'a_h_alert_wait', alert_quiet: 'a_h_alert_quiet', alert_email: 'a_h_alert_email', team_names: 'a_h_team_names', order_page_days: 'a_h_order_page_days',
 };
 const CHOICES = {
   parcel_check: [['', 'a_pc_none'], ['all', 'a_pc_all'], ['nineveh', 'a_pc_nineveh'], ['outside', 'a_pc_outside']],
-  offer_type: [['', 'a_of_none'], ['third_free', 'a_of_third_free'], ['percent', 'a_of_percent'], ['tiers', 'a_of_tiers']],
 };
+
+/** What this page may save. The offers are saved on their own page, and never overwritten from here. */
+const MINE = new Set(GROUPS.flatMap(([, keys]) => keys.flatMap(k => (k.endsWith('*') ? [`${k.slice(0, -1)}_ar`, `${k.slice(0, -1)}_en`] : k))));
 
 function settingsView(el) {
   const known = () => ({ ...db.settings, ...db.private_settings }), state = { draft: known(), fresh: {} }, { draft } = state;
-  const changed = () => { const before = known(); return Object.fromEntries(Object.entries(draft).filter(([k, v]) => v !== before[k])); };
+  const changed = () => { const before = known(); return Object.fromEntries(Object.entries(draft).filter(([k, v]) => MINE.has(k) && v !== before[k])); };
   const label = key => { const m = key.match(/^trust_(\d)_(\w+)$/); return m ? t(`a_s_trust_${m[2]}`, { n: m[1] }) : t(`a_s_${key}`); };
   function one(key, text) {
     const value = draft[key] ?? '', example = EXAMPLES[key];
     if (typeof draft[key] === 'boolean' || key === 'track_on') return toggle(key, text, value);
     if (CHOICES[key]) return select(key, text, value, CHOICES[key].map(([v, name]) => [v, t(name)]));
-    if (key === 'offer_categories') return chooser(key, text, value, categoryOptions(), t('a_h_offer_categories'));
     if (key === 'hero_photo') return photoSlot(key, text, state);
     if (/^story_|_text_/.test(key)) return area(key, text, value, `s-${key}`);
     if (key === 'team_names') return lines(key, text, value, example, `s-${key}`, t(HINTS[key]));
-    const type = key === 'offer_ends' ? 'type="date"' : key === 'alert_email' ? 'type="email" dir="ltr"' : /^alert_|_(url|number|phone|id)$|^price_bands|^free_|_price$|^order_page/.test(key) ? `dir="ltr" ${/_url$/.test(key) ? 'inputmode="url"' : /number|phone|id$|^free_|_price$|_minutes$|^order_page/.test(key) ? 'inputmode="numeric"' : ''}` : 'dir="auto"';
-    return input(key, text, value, `${type}${example ? ` placeholder="${esc(example)}"` : ''}`, `s-${key}`, [HINTS[key] && t(HINTS[key]), example && /delivery|offer|alert|order_page/.test(key) ? t('a_example', { x: `<bdi>${esc(example)}</bdi>` }) : ''].filter(Boolean).join('<br>'));
+    const type = key === 'alert_email' ? 'type="email" dir="ltr"' : /^alert_|_(url|number|phone|id)$|^price_bands|^free_|_price$|^order_page/.test(key) ? `dir="ltr" ${/_url$/.test(key) ? 'inputmode="url"' : /number|phone|id$|^free_|_price$|_minutes$|^order_page/.test(key) ? 'inputmode="numeric"' : ''}` : 'dir="auto"';
+    return input(key, text, value, `${type}${example ? ` placeholder="${esc(example)}"` : ''}`, `s-${key}`, [HINTS[key] && t(HINTS[key]), example && /delivery|alert|order_page/.test(key) ? t('a_example', { x: `<bdi>${esc(example)}</bdi>` }) : ''].filter(Boolean).join('<br>'));
   }
   const draw = () => {
     const opened = [...el.querySelectorAll('details[open]')].map(d => d.dataset.group);
@@ -1661,7 +1632,7 @@ async function start() {
   db.numbers ||= { week: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, last: { orders: 0, value: 0, average: 0, delivered: 0, returned: 0, products: [], govs: [], sources: [] }, searches: [] };
   keepOrders(db);
   main.innerHTML = '';
-  for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, ...(db.script >= 2 ? { chat: chatView, alerts: alertsView } : {}), numbers: numbersView, more: moreView, categories: categoriesView, reviews: reviewsView, settings: settingsView })) addView(name, build);
+  for (const [name, build] of Object.entries({ products: productsView, add: addProductView, bulk: bulkView, orders: ordersView, ...(db.script >= 2 ? { chat: chatView, alerts: alertsView } : {}), numbers: numbersView, more: moreView, categories: categoriesView, reviews: reviewsView, offers: el => offersView(el, { db, api, onChange: () => views.more.draw(), latest: async () => (await (await fetch('/api/catalog?fresh=1')).json()).settings }), settings: settingsView })) addView(name, build);
   drawTabs();
   drawAlarm();
   show('products');
@@ -1679,6 +1650,7 @@ async function start() {
     else if (tab === 'products' && current === 'edit') views.edit.el.querySelector('[data-back]').click();
     else show(tab);
     if (tab === 'alerts') views.alerts.load();
+    if (tab === 'offers') views.offers.load();
     if (tab === 'chat') views.chat.refresh();
     if (['orders', 'numbers'].includes(tab) && Date.now() - loadedAt > 60_000) reloadOrders().catch(() => { /* the button is there to try again */ });
   });

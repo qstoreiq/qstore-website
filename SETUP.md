@@ -14,6 +14,7 @@ You don't need to know code. Each part is a short list. Do the parts in order th
 - [10. The alert on your phones](#10-the-alert-on-your-phones)
 - [11. Bring something back from a copy](#11-bring-something-back-from-a-copy)
 - [12. Delete a customer's details](#12-delete-a-customers-details)
+- [13. Offers](#13-offers)
 - [Status](#status)
 
 ---
@@ -174,7 +175,7 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 
 ## 9. Orders, day by day
 
-Admin > **الطلبات**. The newest order stands on top. Tap it to open it. At the bottom there is always only the next question.
+Admin > **الطلبات**. The orders stand under their day, with the date and the number of orders of that day. The newest order is on top. Tap it to open it. At the bottom there is always only the next question.
 
 1. A new order: talk to the customer, then tap **الخطوة الجاية: مؤكد**.
 2. Go on the same way: **تجهّز**, **انشحن**, **وصل**. Or **راجع** and **ملغي**. After a wrong tap: **رجّع خطوة**.
@@ -189,6 +190,7 @@ The steps are for your team only. Changing a step never tells the customer anyth
 4. Paste the message, and press send. Nothing is ever sent or filled in by itself.
 
 - **For the courier's form:** the small buttons beside the name, the phone and the address copy them.
+- **From the photos page** (the link **صور الطلب** in the WhatsApp order): **انسخ الطلب كله** copies everything in one tap. The smaller buttons copy only the number, the products or the total. The name, phone and address show there only on a phone that is logged in to the admin. On an iPhone, log in once in Safari too: links from WhatsApp open in Safari, and the admin's icon on the home screen has a login of its own. It lasts 30 days.
 - **عدّل المعلومات** corrects the name, phone, address, account and notes. It also holds a note that only the team sees.
 - **An order from a chat or a call:** tap **طلب من محادثة**. Paste the customer's message, check what was filled in, add the products and save.
 - **A gift:** it has the same two buttons. The number in the order is the one the customer wrote for the delivery, so it can belong to the person who gets the gift.
@@ -255,6 +257,41 @@ When a customer asks for it, and the order is finished:
 4. The nightly copies still have the details. After 14 nights they go to Drive's bin by themselves, and Google empties the bin 30 days later. The privacy page says the same: about a month and a half.
 
 Google also keeps older states of the Sheet (**File > Version history**). Only people who can edit the Sheet see them.
+
+---
+
+## 13. Offers
+
+Admin > **المزيد > العروض**. Everything about the offer is your choice, on this one page. Customers see nothing before you tap **شغّل العرض**.
+
+1. **شنو العرض؟** Choose one:
+   - **حسب عدد القطع**: the more pieces, the bigger the discount.
+   - **حسب مبلغ الطلب**: the bigger the order, the bigger the discount.
+   - **الثالثة ببلاش**: of every 3 pieces, the cheapest is free.
+   - **نفس الخصم للكل**: one discount on everything in the offer.
+2. **شكد ينزل؟** Write the numbers, in percent or in dinars. **أضف درجة** adds a step, the × removes one.
+3. Look at **هيچ يشوفه الزبون** and **وهيچ يدفع**. They show the offer with the numbers you typed, before anyone else sees it. A yellow note warns you when 40% of a price or more would go.
+4. Tap **شغّل العرض**. It shows you the offer once more and asks. The shop has it within a minute.
+
+**احفظ بس** keeps your numbers and leaves the offer off. **وقّف العرض** stops it at once, and your numbers stay for the next time. Orders that are already sent keep their price.
+
+What else you decide on this page:
+
+- **Departments:** tap one to put it in or take it out. For only one or two, tap **كل الأقسام** first: it takes them all out. **مستلزمات التلوين** (link name `stands`) is out until you put it in.
+- **Single products that stay out:** search by name or code, then **خارج العرض**. In the cart they say so.
+- **Products that are already reduced:** one switch keeps them out, so a price doesn't go down twice.
+- **First day and last day:** empty means from now, and until you stop it. The offer comes and goes by itself, by the clock of Baghdad.
+- **Free delivery** (الإعدادات > التوصيل) follows the same days. A switch under the days keeps it on every day.
+- **The biggest discount in one order:** a safety limit in dinars. Customers see it in the offer.
+- **الكلام والمكان:** a title of your own, and a switch that keeps the offer away from the home page. While the offer is off, your title is a banner on the home page.
+
+**Where customers see it:** the home page, <https://qstoreiq.com/offers>, a line on every product that takes part, and the cart.
+
+**One product is cheaper now:** open the product and write the price from before in **السعر القديم**. It shows crossed out, and under **نزل سعرها** on the offers page. Write only a price you really sold it for.
+
+**A yellow note on a new order:** the order takes more off than your offer gives, or a price in it is lower than on the site. Then a page stayed open since you changed something, or someone played with the numbers. Check it before you confirm the order.
+
+The first day, single products, reduced products, the biggest discount, the home page switch and free delivery on every day need the Google script version 5. Until it is pasted (part 2, steps 1 to 3 and 6) the page hides them, and everything else works.
 
 ---
 

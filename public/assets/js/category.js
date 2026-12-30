@@ -1,10 +1,10 @@
 // /c/<slug> shows one category. /all lists every product; /all?who=kid or ?price=1 opens it already filtered.
 import './cart.js';
 import { t, pick, formatPrice } from './i18n.js';
-import { newestFirst, recommended, searchProducts, withCategory, items, lowPrice, bandLimits, bandOf, esc } from './data.js';
+import { newestFirst, recommended, searchProducts, withCategory, lowPrice, bandLimits, bandOf, esc } from './data.js';
 import { list } from './pricing.js';
 import { startPage, icon, pill, tileStyle, productGrid, stepList, outLink, emptyState, whatsappPill, openDrawer, categoryOf, sizeText } from './ui.js';
-import { hasFigure, prepareFigure, figureSlot, placeFigure } from './figure.js';
+import { hasFigure, prepareFigure, figureFor, figureSlot, placeFigure, stepsOf } from './figure.js';
 
 const slug = location.pathname.startsWith('/c/') ? decodeURIComponent(location.pathname.slice(3)) : '';
 const link = new URLSearchParams(location.search);
@@ -37,7 +37,7 @@ function render(main, { categories, products, settings }) {
   }
   const all = products.filter(p => !category || p.category === slug).map(p => withCategory(p, categoryOf(p)));
   const title = category ? pick(category, 'name') : t('all_products'), blurb = category ? pick(category, 'blurb') : '';
-  const limits = bandLimits(settings), steps = category ? items(pick(category, 'steps')) : [], figure = Boolean(category) && hasFigure(slug);
+  const limits = bandLimits(settings), craft = category ? figureFor(slug, all) : '', steps = category ? stepsOf(craft, pick(category, 'steps')) : [], figure = hasFigure(craft);
   const how = steps.length ? `${stepList(steps)}${outLink(t('watch_how'), category.video_url)}` : '';
   document.title = `${title} | QStore`;
 
@@ -57,7 +57,7 @@ function render(main, { categories, products, settings }) {
 
   const crumb = `<a class="crumb" href="/#categories">${icon('arrow', 'flip')}${t('all_categories')}</a>`, words = `<h1 class="title">${esc(title)}</h1>${blurb ? `<p>${esc(blurb)}</p>` : ''}`;
   main.innerHTML = `<div class="cat-head${figure ? ' has-figure' : ''}" style="${tileStyle(category?.color)}"><div class="wrap">
-      ${figure ? `<div class="cat-top">${crumb}${all.length ? `<a class="crumb crumb-down" href="#products">${t('step_products')}${icon('down')}</a>` : ''}</div><div class="cat-words">${words}</div><h2 class="sr-only">${t('make_title')}</h2>${figureSlot(slug, how && `<div class="figure-how">${how}</div>`)}` : crumb + words}</div></div>
+      ${figure ? `<div class="cat-top">${crumb}${all.length ? `<a class="crumb crumb-down" href="#products">${t('step_products')}${icon('down')}</a>` : ''}</div><div class="cat-words">${words}</div><h2 class="sr-only">${t('make_title')}</h2>${figureSlot(craft, how && `<div class="figure-how">${how}</div>`)}` : crumb + words}</div></div>
     ${all.length ? `<div class="filters" id="products"><div class="wrap">
       <div class="filters-row"><label class="field"><span class="sr-only">${t('search')}</span><input type="search" enterkeyhint="search" autocomplete="off" placeholder="${t('search_ph')}" value="${esc(filter.query)}"></label>
         <label class="field"><span class="sr-only">${t('sort')}</span><select>${Object.keys(SORTS).map(k => `<option value="${k}"${k === filter.sort ? ' selected' : ''}>${t(`sort_${k}`)}</option>`).join('')}</select></label>

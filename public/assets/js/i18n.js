@@ -151,6 +151,13 @@ const S = {
   op_ended: ['هذا الرابط انتهى. إذا عندك سؤال عن طلبك، راسلنا.', 'This link has ended. If you have a question about your order, message us.'],
   op_loading: ['لحظة، دنفتح طلبك', 'Opening your order'],
   op_busy: ['ما گدرنا نفتح طلبك هسه. جرّب بعد شوية أو راسلنا.', "We couldn't open your order right now. Try again in a moment, or message us."],
+  op_copy_all: ['انسخ الطلب كله', 'Copy the whole order'],
+  op_copied_all: ['انتسخ الطلب', 'Order copied'],
+  op_copy_only: ['أو انسخ بس:', 'Or copy only:'],
+  op_copy: ['انسخ {x}', 'Copy {x}'],
+  op_copied: ['انتسخ: {x}', 'Copied: {x}'],
+  op_team: ['معلومات التوصيل', 'Delivery details'],
+  op_team_note: ['تطلع بس بتلفونات الفريق. الزبون ما يشوفها هنا.', "Shows only on the team's phones. Customers don't see it here."],
   op_each: ['{price} للقطعة', '{price} each'],
   st_new: ['وصلنا طلبك', 'We got your order'],
   st_new_text: ['نأكده وياك بالواتساب.', "We'll confirm it with you on WhatsApp."],
@@ -183,6 +190,40 @@ const S = {
   trust_problem_text: ['نبدّله أو نحلها وياك.', 'We replace it or sort it out with you.'],
   offer_until: ['لحد {date}', 'Until {date}'],
   offer_see: ['شوف منتجات العرض', 'See the offer'],
+
+  // the offer box and /offers
+  offers_title: ['العروض', 'Offers'],
+  offers_sub: ['كل الخصومات بمكان واحد. تنحسب وحدها بالسلة.', 'Every discount in one place. The cart counts them for you.'],
+  offer_title: ['هواية وحدة ما تكفي؟', "One hobby isn't enough?"],
+  offer_sub: ['اختار {from}. كل ما تزيد القطع، يزيد الخصم.', 'Pick {from}. The more pieces, the bigger the discount.'],
+  offer_sub_third: ['اختار {from}. من كل 3 قطع، الأقل سعراً هدية.', 'Pick {from}. Of every 3 pieces, the cheapest is free.'],
+  offer_any: ['من أي قسم', 'from any department'],
+  offer_from: ['من {names}', 'from {names}'],
+  offer_from_but: ['من أي قسم إلا {names}', 'from any department except {names}'],
+  offer_from_some: ['من {n} أقسام', 'from {n} departments'],
+  offer_from_many: ['من {n} قسم', 'from {n} departments'],
+  comma: ['، ', ', '],
+  and: [' و', ' and '],
+  offer_free: ['هدية', 'Free'],
+  offer_tray: ['القطع اللي اخترتها', 'The pieces you picked'],
+  offer_start: ['ابدي بأي قطعة تعجبك', 'Start with any piece you like'],
+  offer_next: ['ضيف {pieces} بعد، وينزل {off}', 'Add {n} more and get {off} off'],
+  offer_third: ['ضيف {pieces} بعد، والأقل سعراً هدية', 'Add {n} more and the cheapest is free'],
+  offer_top: ['وصلت لأعلى خصم: {off}', 'You reached the biggest discount: {off}'],
+  offer_got_free: ['عندك {pieces} هدية', '{pieces} free'],
+  offer_next_money: ['باقيلك {amount}، وينزل {off}', '{amount} more and get {off} off'],
+  offer_from_money: ['من {amount}', 'from {amount}'],
+  offer_third_words: ['من كل 3 قطع، الأقل سعراً هدية', 'Of every 3 pieces, the cheapest is free'],
+  offer_flat: ['خصم {off}', '{off} off'],
+  offer_flat_sub: ['على منتجات العرض. ينحسب وحده بالسلة.', 'On everything in the offer. The cart counts it for you.'],
+  offer_sub_money: ['اختار {from}. كل ما يكبر المجموع، يزيد الخصم.', 'Pick {from}. The bigger the total, the bigger the discount.'],
+  offer_most: ['أعلى خصم بالطلب الواحد {amount}', 'At most {amount} off one order'],
+  offer_out: ['خارج العرض', 'Not in the offer'],
+  offer_line: ['الخصم: {steps}', 'Discount: {steps}'],
+  offer_cart: ['شوف السلة', 'Open the cart'],
+  offer_all: ['كل منتجات العرض', 'Everything in the offer'],
+  offer_drops: ['نزل سعرها', 'Price drops'],
+  offers_none: ['ماكو عرض هسه. بس اكو أشياء حلوة وصلتنا جديد.', 'No offer right now. But some lovely things just arrived.'],
   how_title: ['شلون تمشي السالفة؟', 'How it works'],
   how_1: ['تختار', 'Pick a kit'],
   how_1_text: ['والعدّة توصلك كاملة.', 'It arrives with everything inside.'],
@@ -231,6 +272,7 @@ const S = {
   frame_included: ['اللوحة تجيك على إطار خشب، وداخل بالسعر.', 'The painting comes on a wooden frame, included in the price.'],
   make_title: ['شلون تسويها؟', 'How you make it'],
   play_title: ['شلون تنلعب؟', 'How you play it'],
+  steps_pixel: ['اختار رقم وشوف لونه | شيل المربع وألصقه على رقمه | كمّل الشكل وطلّعه من الصفحة', 'Pick a number and find its color | Lift the square and stick it on its number | Finish the shape and pop it out of the page'],
   watch_how: ['شوف شلون تنسوى', "Watch how it's made"],
   notify_me: ['خبّروني من يتوفر', "Tell me when it's back"],
   similar: ['مثلها ومتوفرة هسه', 'Similar, and available now'],
@@ -256,9 +298,8 @@ const S = {
   // cart: sums, benefits, gift, thank you
   free_left: ['باقيلك {amount} ويصير التوصيل علينا', '{amount} more and delivery is on us'],
   free_left_pieces: ['ضيف قطعة ثانية والتوصيل علينا', 'Add one more and delivery is on us'],
-  free_left_many: ['ضيف {n} قطع بعد والتوصيل علينا', 'Add {n} more and delivery is on us'],
+  free_left_many: ['ضيف {pieces} بعد والتوصيل علينا', 'Add {n} more and delivery is on us'],
   free_done: ['التوصيل علينا', 'Delivery is on us'],
-  third_left: ['ضيف قطعة بعد، والأقل سعراً هدية', 'Add one more and the cheapest is free'],
   sum_products: ['مجموع المنتجات', 'Products'],
   sum_discount: ['الخصم', 'Discount'],
   sum_delivery: ['التوصيل', 'Delivery'],
@@ -361,6 +402,9 @@ export function formatPrice(n, inLang = lang) {
   const num = Number(n || 0).toLocaleString('en-US');
   return inLang === 'en' ? `IQD ${num}` : `${num} د.ع`;
 }
+
+/** 10 → "10%". The invisible signs shut it off from the words around it: it doesn't turn around in Arabic, and the number after it stays in its place. */
+export const percentText = n => `\u2066${n}%\u2069`;
 
 export function applyStatic(root = document) {
   root.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });

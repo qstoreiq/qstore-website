@@ -1,6 +1,6 @@
 // Search over everything a customer may type: the craft, the size, the theme, the name, the code, English, and everyday Iraqi words.
 // Loaded only when someone searches. searchProducts() in data.js stays as it is: the admin uses it, and it helps out when this file can't load.
-import { normalize, recommended } from './data.js';
+import { normalize, recommended, craftOf } from './data.js';
 
 /* One line = one meaning. The first word is the one shown to the customer: دوّرنا على «قطة» هم. */
 const SAME = `
@@ -45,14 +45,14 @@ const SAME = `
 كيتي kitty
 كرومي kuromi`;
 
-/* What people call each craft, beside its name in the Sheet. */
+/* What people call each craft, beside the name of its department in the Sheet. */
 const CRAFT = {
   'paint-by-numbers': 'لوحة لوحات تلوين كانفس canvas painting pbn',
   'diamond-painting': 'لوحة لوحات gems 5d',
   'diamond-stickers': 'ستيكر ستيكرات ملصق sticker',
   'wooden-puzzles': 'بزل تركيب خشب jigsaw wood',
   'doll-houses': 'بيت باربي مجسم مصغر ميني dollhouse miniature',
-  'embroidery': 'خيط ابرة طارة stitch hoop',
+  'embroidery': 'خيط ابرة طارة نفاش stitch hoop punch needle',
   'sewing-books': 'كتاب خيط sew',
   'coloring-books': 'كتاب دفتر دفاتر colouring',
   'pom-pom': 'صوف كرات pompom wool',
@@ -60,6 +60,7 @@ const CRAFT = {
   'water-beads': 'مي ماء رش aqua',
   'giiker': 'مكعب ذكاء cube puzzle',
   'mould-paint': 'جبس جص قالب قوالب مجسم plaster mold',
+  'pixel-stickers': 'pixel بكسل بيكسل مربعات دفتر البوم كتاب ستيكر ستيكرات ملصق sticker album book', // not a department: see craftOf()
 };
 const STOP = new Set('في من على مع عن او و اريد اكو عدكم by the of and with for a an to'.split(' '));
 
@@ -109,7 +110,7 @@ function buildIndex({ products, categories }) {
   categories.forEach(c => { if (products.some(p => p.category === c.slug)) learn(c.name_ar); });
   const rows = recommended(products).map(p => {
     [p.name_ar, ...(p.tags || [])].forEach(learn);
-    return { p, name: new Set(stems(`${p.name_ar} ${p.name_en || ''}`)), tag: new Set(stems((p.tags || []).join(' '))), craft: craft[p.category] || new Set(), sizes: new Set(sizesOf(p)), code: fold(p.code).replace(/[^a-z0-9]/g, '').replace(/([a-z])0+(?=\d)/, '$1') };
+    return { p, name: new Set(stems(`${p.name_ar} ${p.name_en || ''}`)), tag: new Set(stems((p.tags || []).join(' '))), craft: craftOf(p) === p.category ? craft[p.category] || new Set() : new Set([...(craft[p.category] || []), ...stems(CRAFT[craftOf(p)] || '')]), sizes: new Set(sizesOf(p)), code: fold(p.code).replace(/[^a-z0-9]/g, '').replace(/([a-z])0+(?=\d)/, '$1') };
   });
   return { rows, shown };
 }

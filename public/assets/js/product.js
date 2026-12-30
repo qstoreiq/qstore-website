@@ -1,13 +1,13 @@
 // /p/<CODE>. Everything the product itself doesn't say comes from its category (withCategory).
 import { addAll, openCart, govOptions, chosenGov, chooseGov, addonsOf, onlyOption } from './cart.js';
 import { t, pick, formatPrice } from './i18n.js';
-import { withCategory, items, available, lowPrice, recommended, esc } from './data.js';
-import { quote, deliveryDays } from './pricing.js';
-import { daysText, faq, parcelPromise } from './content.js';
+import { withCategory, items, craftOf, available, lowPrice, recommended, esc } from './data.js';
+import { quote, lineOf, deliveryDays } from './pricing.js';
+import { daysText, faq, parcelPromise, offerLine } from './content.js';
 import { pixel } from './track.js';
 import { startPage, icon, pill, heart, copyText, toast, productUrl, categoryUrl, tileStyle, categoryOf, frame, priceHtml, offerTag, outLink, phoneText,
   sizeText, stepList, stepper, questions, reviewCard, productGrid, emptyState, whatsappPill } from './ui.js';
-import { figureOf, figureSlot, placeFigure } from './figure.js';
+import { figureSlot, placeFigure, stepsOf } from './figure.js';
 
 const code = decodeURIComponent(location.pathname.slice(3)).trim().toUpperCase();
 const FRAMED = ['paint-by-numbers', 'diamond-painting']; // every painting we sell comes on a wooden frame
@@ -79,7 +79,7 @@ function render(main, { settings, products, all, reviews = [] }) {
   const similar = (same.length ? same : others).slice(0, 4);
   const promise = parcelPromise(settings), video = outLink(t('watch_how'), p.video_url);
   const homes = reviews.filter(r => r.code === p.code || (!r.code && r.category === p.category)).slice(0, 8);
-  const inBox = items(pick(p, 'contents')), missing = items(pick(p, 'not_included')), steps = items(pick(p, 'steps'));
+  const inBox = items(pick(p, 'contents')), missing = items(pick(p, 'not_included')), steps = stepsOf(craftOf(p), pick(p, 'steps'));
   // Staff read these, so they are always Arabic.
   const about = `${p.name_ar}\nالكود: ${p.code}\n${pageUrl(p)}`;
   document.title = `${name} | QStore`;
@@ -88,7 +88,7 @@ function render(main, { settings, products, all, reviews = [] }) {
     <div class="product-info">
       <div class="head-row"><div><p class="card-meta">${category ? `<a href="${categoryUrl(category)}">${esc(pick(category, 'name'))}</a> · ` : ''}<bdi>${esc(p.code)}</bdi></p>
         <h1>${esc(name)}</h1>${short ? `<p class="lead">${esc(short)}</p>` : ''}</div>${heart(p)}</div>
-      <div data-price aria-live="polite"></div>
+      <div data-price aria-live="polite"></div>${!soldOut && offerLine(p, settings) ? `<a class="offer-line" href="/offers">${esc(offerLine(p, settings))}${icon('arrow', 'flip')}</a>` : ''}
       ${soldOut ? `<div class="soft"><p><b>${t('sold_out')}</b></p>${whatsappPill('primary', t('notify_me'), `هلا، خبّروني من يتوفر: ${about}`)}</div>` : ''}
       ${facts(p)}
       ${soldOut ? '' : `${options.length > 1 ? `<div role="group" aria-label="${t('choose_size')}"><b>${t('choose_size')}</b><div class="wrap-chips">${options.map(o =>
@@ -98,7 +98,7 @@ function render(main, { settings, products, all, reviews = [] }) {
       ${addons.length ? `<div class="box"><b>${t('complete_kit')}</b>${addons.map(a => `<label class="addon" style="${tileStyle(categoryOf(a)?.color)}"><input type="checkbox" value="${esc(a.code)}"${extras.includes(a.code) ? ' checked' : ''}>${frame(a.photos?.[0], a.category, { sizes: '56px', widths: [200] })}<span>${esc(pick(a, 'name'))}</span><b>${formatPrice(lowPrice(a))}</b></label>`).join('')}</div>` : ''}`}
       ${block(t('in_box'), (inBox.length ? `<ul class="ticks">${inBox.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '')
         + (FRAMED.includes(p.category) ? `<p><b>${t('frame_included')}</b></p>` : '') + (missing.length ? `<p>${t('not_included', { items: missing.map(esc).join('، ') })}</p>` : ''))}
-      ${block(t(p.category === 'giiker' ? 'play_title' : 'make_title'), figureSlot(figureOf(p), steps.length ? stepList(steps) : '') + video)}
+      ${block(t(p.category === 'giiker' ? 'play_title' : 'make_title'), figureSlot(craftOf(p), steps.length ? stepList(steps) : '') + video)}
       ${block(t('description'), desc && `<p class="pre">${esc(desc)}</p>`)}
       ${safety ? `<p class="safety"><b>${t('safety')}:</b> ${esc(safety)}</p>` : ''}
       <div class="row">${whatsappPill('secondary', t('ask_whatsapp'), `هلا، أريد أستفسر عن: ${about}`)}<button type="button" class="link-btn" data-share>${t('share')}</button></div>
@@ -108,7 +108,7 @@ function render(main, { settings, products, all, reviews = [] }) {
     <section class="section"><div class="wrap">${questions(threeQuestions(p, settings))}</div></section>
     ${soldOut ? '' : `<div class="buybar"><div data-price></div>${pill(t('add_to_cart'), { attrs: 'data-buy' })}</div>`}`;
 
-  const basket = () => [{ category: p.category, price: chosen()?.price ?? lowPrice(p), qty }, ...extras.map(c => addons.find(a => a.code === c)).filter(Boolean).map(a => ({ category: a.category, price: lowPrice(a), qty: 1 }))];
+  const basket = () => [lineOf(p, chosen()?.price ?? lowPrice(p), qty), ...extras.map(c => addons.find(a => a.code === c)).filter(Boolean).map(a => lineOf(a, lowPrice(a), 1))];
   const showPrice = () => {
     const price = chosen()?.price, saved = !options.length && p.old_price_iqd > p.price_iqd ? p.old_price_iqd - p.price_iqd : 0;
     const html = (price ? `<p class="price"><strong>${formatPrice(price)}</strong></p>` : priceHtml(p));
