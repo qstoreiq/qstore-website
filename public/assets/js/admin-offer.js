@@ -14,6 +14,7 @@ const FIRST = { pieces: [[2, 5], [3, 10], [4, 15]], money: [[50000, 5], [100000,
 const NEWER = ['offer_starts', 'offer_max', 'offer_skip_reduced', 'offer_off_home', 'free_delivery_stays'], WORDS = ['promo_title_ar', 'promo_title_en', 'promo_text_ar', 'promo_text_en'];
 const MINE = ['offer_type', 'offer_value', 'offer_categories', 'offer_skip', 'offer_ends', 'promo_on', ...NEWER, ...WORDS];
 const NONE = '-'; // no department at all: the owner is about to choose one or two
+const LATE = 10_000; // our server may answer with a copy up to 5 seconds old: right after a save, this phone knows better
 const MUCH = .4; // from this part of the price up, the page warns
 const digits = v => westernDigits(v).replace(/\D/g, ''), number = v => Number(digits(v)), nice = v => (digits(v) ? number(v).toLocaleString('en-US') : '');
 
@@ -36,7 +37,7 @@ function read(s) {
 
 /** db = everything the admin loaded, api = the way to the script, ask = a yes or no question (its answer may take a while), onChange = after a save, latest = the settings as the shop has them now. */
 export function offersView(el, { db, api, ask = text => confirm(text), onChange = () => {}, latest = async () => null }) {
-  let draft = read(db.settings), dirty = false, busy = false, tries = 2, price = '', query = '', move = null;
+  let draft = read(db.settings), dirty = false, busy = false, savedAt = 0, tries = 2, price = '', query = '', move = null;
   const $ = q => el.querySelector(q), newer = () => (db.script || 0) >= SCRIPT, stepped = () => ['pieces', 'money'].includes(draft.kind);
 
   /* ---------- What the shop would sell with these numbers ---------- */
@@ -165,7 +166,9 @@ export function offersView(el, { db, api, ask = text => confirm(text), onChange 
 
   /** Another phone may have changed the offer since the admin was opened here. What someone is typing right now stays. */
   async function load() {
-    const now = await latest().catch(() => null), moved = now && !busy ? MINE.filter(k => String(now[k] || '') !== String(db.settings[k] || '')) : [];
+    const asked = Date.now(), now = await latest().catch(() => null);
+    if (asked < savedAt + LATE) return;
+    const moved = now && !busy ? MINE.filter(k => String(now[k] || '') !== String(db.settings[k] || '')) : [];
     if (!moved.length) return;
     moved.forEach(k => { db.settings[k] = now[k] ?? ''; });
     if (dirty) { $('.offer-state').outerHTML = stateCard(); $('.offer-bar').outerHTML = bar(); } else { draft = read(db.settings); draw(); }
@@ -209,6 +212,7 @@ export function offersView(el, { db, api, ask = text => confirm(text), onChange 
       // The whole offer is sent, not only what changed: another phone may have changed it since, and what stands on this screen is what gets saved.
       const answer = await api('saveSettings', { settings: next });
       Object.assign(db, { settings: answer.settings, private_settings: answer.private_settings });
+      savedAt = Date.now();
       if (what !== 'stop') { draft = read({ ...db.settings, offer_type: next.offer_type || TYPE[draft.kind] }); dirty = false; }
       draw();
       scrollTo(0, 0);

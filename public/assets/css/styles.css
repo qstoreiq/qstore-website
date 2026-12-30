@@ -80,6 +80,7 @@ main { min-height: 60dvh; }
 .chip .icon { width: 16px; height: 16px; }
 .chip[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
 .wrap-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wrap-chips > .chip { flex-shrink: 1; } /* a long department name breaks into two lines on the smallest phone */
 .stepper { display: inline-flex; align-items: center; border: 1px solid #CFC5D8; border-radius: var(--pill); background: var(--bg-2); }
 .stepper button { display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 0; background: none; border-radius: 50%; }
 .stepper button:disabled { opacity: .35; cursor: default; }
@@ -698,7 +699,7 @@ button.text-link { border: 0; background: none; padding: 0 2px; }
 .copy-row p { min-width: 0; line-height: 1.6; overflow-wrap: anywhere; }
 .copy-row bdi { color: var(--muted); font-size: .88rem; }
 .more-list { display: grid; gap: 12px; }
-.more-list button { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 12px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); font-size: 1.1rem; font-weight: 600; }
+.more-list button { display: flex; align-items: center; gap: 14px; min-height: 68px; padding: 12px 18px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-2); font-size: 1.1rem; font-weight: 600; text-align: start; }
 .more-list .icon:last-child { width: 20px; margin-inline-start: auto; }
 .more-list small { display: block; color: var(--muted); font-size: .9rem; font-weight: 400; }
 
