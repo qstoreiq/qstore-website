@@ -312,3 +312,11 @@ The first day, single products, reduced products, the biggest discount, the home
 29 December 2026: the figures for water beads and the three Giiker games are online. The Giiker department shows how each game is played, and each product page has its own game to try.
 
 29 December 2026: the message to a customer is copied by hand. An opened order shows the ready message with a copy button and a button that opens an empty WhatsApp chat. Changing a step asks nothing about the customer.
+
+31 December 2026: the Offers page is online (Admin > المزيد > العروض, Google script version 5), with the offer box on the home page and the page /offers. Nothing shows as an offer until it is started there.
+
+31 December 2026: the orders in the admin stand under their day, by the clock of Baghdad.
+
+31 December 2026: the order page has copy buttons. A phone that is logged in to the admin also sees and copies the name, phone and address there. The customer's page never shows the phone or the address.
+
+31 December 2026: the figures for the pixel sticker books and embroidery are online.
