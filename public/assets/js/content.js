@@ -109,14 +109,16 @@ export const orderParts = list => ({
   lines: list.map(l => ({ c: l.code || '', n: l.name_ar, s: l.option || l.size || '', q: l.qty, u: l.price, p: l.photo || '' })),
 });
 
+const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
+/** The last of the rows below: what the customer pays. */
+export const totalRow = q => row(t(q.delivery === null ? 'sum_total_without' : 'sum_total'), formatPrice(q.total), 'sum-total');
 /** Products, discount, delivery, gift, total. The same rows in the cart, on the order page and in the admin. unknown = what stands there without a delivery price. */
 export function sumRows(q, gov, unknown = t('delivery_ask')) {
-  const row = (label, value, cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}</dd></div>`;
   return row(t('sum_products'), formatPrice(q.products))
     + (q.discount ? row(t('sum_discount'), formatPrice(q.discount), 'sum-off') : '')
     + row(t('sum_delivery') + (gov ? ` (${esc(govName(gov))})` : ''), q.free ? t('free_done') : q.delivery !== null ? formatPrice(q.delivery) : `<span class="soft-value">${unknown}</span>`)
     + (q.gift ? row(t('sum_gift'), formatPrice(q.gift)) : '')
-    + row(t(q.delivery === null ? 'sum_total_without' : 'sum_total'), formatPrice(q.total), 'sum-total');
+    + totalRow(q);
 }
 /** The same for an order that is already in the Sheet: the saved amounts, nothing is calculated. */
 export const savedSums = o => `<dl class="sum">${sumRows({ products: o.products_total, discount: o.discount, delivery: o.delivery === '' ? null : o.delivery, free: o.delivery === 0, gift: o.gift_fee, total: o.total }, o.gov)}</dl>`;

@@ -112,8 +112,8 @@ document.addEventListener('error', e => {
 /** Western digits for ٠١٢ (Arabic) and ۰۱۲ (Persian) digits. */
 export const westernDigits = s => String(s ?? '').replace(/[٠-٩۰-۹]/g, d => d.charCodeAt(0) & 15);
 
-/** "٠٧٧٠ ١٢٣ ٤٥٦٧" or "+964 770…" → "07701234567". */
-export const cleanPhone = s => westernDigits(s).replace(/\D/g, '').replace(/^(00)?9640?/, '0');
+/** "٠٧٧٠ ١٢٣ ٤٥٦٧", "+964 770…" or "770 123 4567" → "07701234567". */
+export const cleanPhone = s => westernDigits(s).replace(/\D/g, '').replace(/^(00)?9640?/, '0').replace(/^7(?=\d{9}$)/, '07');
 
 /** Same spelling for أ/إ/آ/ا, ة/ه, ى/ي; no tashkeel or tatweel; lower case. */
 export const normalize = s => westernDigits(s).toLowerCase()
@@ -131,6 +131,12 @@ export function cleanSocial(v) {
   const insta = short.match(/^(?:https?:\/\/)?(?:[\w-]+\.)?instagram\.com\/(?:stories\/)?@?([\w.]{1,30})(?:\/.*)?$/i);
   if (insta && !/^(p|reels?|tv|explore|share|direct|accounts)$/i.test(insta[1])) return insta[1].toLowerCase();
   return /^[\w.]{1,30}$/.test(short) ? short.toLowerCase() : short.slice(0, 60);
+}
+/** What a customer typed or pasted → an Instagram name, or '' when it can't be one: Arabic words, spaces, only digits or dots, a phone number, a Facebook link. */
+export function instagramName(v) {
+  const typed = String(v ?? '').replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, ''); // invisible marks that come along with copied text
+  const name = cleanSocial(typed).replace(/^\.+|\.+$/g, ''); // an iPhone turns two spaces into a dot, and no account begins or ends with one
+  return /^[\w.]{1,30}$/.test(name) && /[a-z_]/.test(name) && /[a-z\d]/.test(name) && !/\.\.|^(www\.|m\.)?(instagram|facebook|fb)\.(com|me)$/.test(name) ? name : '';
 }
 /** The address of a cleaned account, or '' when it is only a name someone wrote. */
 export const socialUrl = s => (/^[\w.]{1,30}$/.test(s) ? `https://www.instagram.com/${s}/` : /^https:\/\/(?:[\w-]+\.)?(?:facebook\.com|fb\.com|fb\.me)\//i.test(s) ? s : '');

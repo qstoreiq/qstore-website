@@ -134,7 +134,7 @@ Open <https://qstoreiq.com>.
 - [ ] 5. Change the governorate next to **التوصيل لـ**. The delivery price and the total change.
 - [ ] 6. Tap **أضف للسلة** and open **السلة**. The total is the same as on the product page.
 - [ ] 7. Tap **كمّل لبيانات التوصيل** and fill in the form. The screen doesn't zoom in when you tap a box.
-- [ ] 8. Tap **أرسل الطلب بالواتساب**. WhatsApp opens to **your** number with the order in Arabic and the right total. Wait up to 10 seconds: the photo shows above the text.
+- [ ] 8. Tap **كمّل للتأكيد**. The phone number and the Instagram account show very big. Tap **صحيح، أرسل الطلب بالواتساب**. WhatsApp opens to **your** number with the order in Arabic and the right total. Wait up to 10 seconds: the photo shows above the text.
 - [ ] 9. Don't send it. The phones with the alert ring anyway, and the order is in the admin > **الطلبات**. Open it and tap **احذف**.
 - [ ] 10. Menu > **English**: the page flips and stays English when you open it again. Then send a product link to yourself in WhatsApp: its photo, name and price show.
 
@@ -149,8 +149,8 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 - [ ] 5. Tap the heart, then open **المفضلة** from the menu. The product is there.
 - [ ] 6. Add two different products. Change a quantity. The total changes.
 - [ ] 7. In the order form, tap the phone box: the number keyboard opens. Write `0770` only. A clear message says what is wrong.
-- [ ] 8. Write a right phone and send. WhatsApp opens with the order. Close it without sending.
-- [ ] 9. Go back to the shop. It says the order is ready, and offers to open WhatsApp again or copy the text.
+- [ ] 8. Write a right phone, leave the Instagram box empty and tap **كمّل للتأكيد**. A message and the link **ما عندك انستغرام؟ اطلب بالواتساب** show. Then write an account, go on, and send. WhatsApp opens with the order. Close it without sending.
+- [ ] 9. Go back to the shop. It says one step is left, and offers to open WhatsApp again or copy the text.
 - [ ] 10. Open a wrong address, for example `/abc`. The friendly "lost page" shows.
 
 ---
@@ -178,6 +178,7 @@ For a friend with an Android phone. Send them the link in an Instagram message.
 Admin > **الطلبات**. The orders stand under their day, with the date and the number of orders of that day. The newest order is on top. Tap it to open it. At the bottom there is always only the next question.
 
 1. A new order: talk to the customer, then tap **الخطوة الجاية: مؤكد**.
+   A yellow note **تأكد من معلومات الزبون قبل ما تجهّز الطلب** means: the order has no Instagram account, or its number repeats one digit seven times, like 07700000000. Reach the customer before you pack. An order from a chat gets the note only for its number, because there the account is optional.
 2. Go on the same way: **تجهّز**, **انشحن**, **وصل**. Or **راجع** and **ملغي**. After a wrong tap: **رجّع خطوة**.
 
 The steps are for your team only. Changing a step never tells the customer anything.
@@ -192,6 +193,8 @@ The steps are for your team only. Changing a step never tells the customer anyth
 - **For the courier's form:** the small buttons beside the name, the phone and the address copy them.
 - **From the photos page** (the link **صور الطلب** in the WhatsApp order): **انسخ الطلب كله** copies everything in one tap. The smaller buttons copy only the number, the products or the total. The name, phone and address show there only on a phone that is logged in to the admin. On an iPhone, log in once in Safari too: links from WhatsApp open in Safari, and the admin's icon on the home screen has a login of its own. It lasts 30 days.
 - **عدّل المعلومات** corrects the name, phone, address, account and notes. It also holds a note that only the team sees.
+- **The Instagram account:** every customer writes it in the cart, and confirms it together with the number before the order goes out. It is where you reach them when the number doesn't answer. To stop asking for it: admin > **المزيد > الإعدادات**, the switch **اطلب حساب الانستغرام من كل زبون بالسلة**.
+- **When you answer someone on Instagram:** write their account in the box **انستغرام الزبون (اختياري)** before you tap **انسخ الرد**. It is above the products, and inside each department. The link you paste then fills in the account in their cart. The box empties itself after every copy, so the next customer never gets this name.
 - **An order from a chat or a call:** tap **طلب من محادثة**. Paste the customer's message, check what was filled in, add the products and save.
 - **A gift:** it has the same two buttons. The number in the order is the one the customer wrote for the delivery, so it can belong to the person who gets the gift.
 - **Delete cancelled and test orders:** **احذف الملغية** deletes all the cancelled ones at once. For tests: **حدّد للحذف**, tick them, then **احذف المحدد**. Or open one order and tap **احذف** at the bottom. The question names every order that isn't cancelled: read the names before you say yes.
@@ -320,3 +323,5 @@ The first day, single products, reduced products, the biggest discount, the home
 31 December 2026: the order page has copy buttons. A phone that is logged in to the admin also sees and copies the name, phone and address there. The customer's page never shows the phone or the address.
 
 31 December 2026: the figures for the pixel sticker books and embroidery are online.
+
+31 December 2026: the order form has 3 steps. The customer confirms the phone number and the Instagram account before the order is saved, a link with `ig=` fills the Instagram box, and a new order without an account, or with a phone like 07700000000, gets a yellow note in the admin.

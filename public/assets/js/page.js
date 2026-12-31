@@ -37,8 +37,9 @@ const PAGES = {
     title: () => t('privacy_link'),
     body: ({ settings: s, script }) => {
       const phone = shopPhone(s), pages = script >= 2; // an older script has no order pages, accounts or copies that go away
+      const account = pages && s.social_on === true;
       return part(L('شنو نحفظ من طلبك؟', 'What we save from your order'), bullets([
-        pages ? L('اسمك، رقم هاتفك، محافظتك، عنوانك وملاحظاتك، وحسابك بالانستغرام أو الفيسبوك إذا كتبته.', 'Your name, phone, governorate, address and notes, and your Instagram or Facebook if you write it.')
+        account ? L('اسمك، رقم هاتفك، حسابك بالانستغرام، محافظتك، عنوانك وملاحظاتك.', 'Your name, phone number, Instagram account, governorate, address and notes.')
           : L('اسمك، رقم هاتفك، محافظتك، عنوانك وملاحظاتك.', 'Your name, phone number, governorate, address and notes.'),
         L('المنتجات اللي طلبتها، الأسعار، وكلام بطاقة الهدية إذا كتبته.', 'The products you ordered, their prices, and the gift card message if you wrote one.'),
         L('منين جيت للموقع، مثلاً رابط بإنستغرام.', 'Where you came from, such as a link on Instagram.')]))
@@ -46,11 +47,13 @@ const PAGES = {
           : L('كل طلب إله رابط سرّي بيه اسمك الأول وصور المنتجات والمجموع.', 'Every order has a secret link with your first name, the product photos and the total.'))
           + L(' ما بيه رقمك ولا عنوانك. أي واحد عنده الرابط يگدر يفتحه.', " Your phone and address aren't on it. Anyone with the link can open it.")) : '')
         + part(L('ليش؟', 'Why'), L('حتى نأكد الطلب وياك ونوصله، ونعرف شنو يطلبون زبايننا أكثر.', 'To confirm and deliver your order, and to learn what our customers order most.')
-          + (pages ? L(' وإذا طلبت منا قبل، نشوف طلباتك القديمة بنفس الرقم حتى نأكد الجديد.', ' If you ordered before, we look at your earlier orders with the same number to confirm the new one.') : ''))
+          + (pages ? L(' وإذا طلبت منا قبل، نشوف طلباتك القديمة بنفس الرقم حتى نأكد الجديد.', ' If you ordered before, we look at your earlier orders with the same number to confirm the new one.') : '')
+          + (account ? L(' حساب الانستغرام مطلوب بكل طلب، حتى نراسلك عليه إذا ما گدرنا نوصلك على رقمك.', " Every order needs an Instagram account, so we can message you there if we can't reach you on your number.") : ''))
         + part(L('منو يشوفها؟', 'Who sees it'), L('فريق المتجر بس. وننطي المندوب اسمك ورقمك وعنوانك حتى يوصلك الطلب. ما نبيع بياناتك لأحد.', 'Only our team. The courier gets your name, number and address so your order can reach you. We never sell your data.'),
           L('نحفظ الطلبات بملف خاص بالمتجر على Google، والموقع يشتغل على Cloudflare. والطلب نفسه يوصلنا برسالة واتساب.', 'Orders are kept in a private shop file on Google, and the site runs on Cloudflare. The order itself reaches us as a WhatsApp message.'))
         + part(L('شنو يبقى على تلفونك؟', 'What stays on your phone'), (pages ? L('سلتك، المفضلة، واسمك ورقمك وعنوانك وحسابك، حتى ما تكتبها كل مرة.', "Your cart, your favorites, and your name, number, address and account, so you don't type them every time.")
           : L('سلتك، المفضلة، واسمك وعنوانك، حتى ما تكتبها كل مرة.', "Your cart, your favorites, and your name and address, so you don't type them every time."))
+          + (account ? L(' وإذا راسلتنا بالانستغرام، الرابط اللي ندزّه إلك ممكن يكتب حسابك بالسلة وحده.', ' If you message us on Instagram, the link we send you may fill in your account in the cart.') : '')
           + L(' وياها رقم عشوائي يحمي الموقع من الطلبات الوهمية. كلها تنمسح إذا مسحت بيانات المتصفح.', " Also a random number that protects the site from fake orders. Clearing your browser data removes all of it."))
         + part(L('البحث', 'Search'), L('إذا دوّرت شي وما لگيته عدنا، نحفظ الكلمة بس، بدون ما نعرف منو كتبها.', "If you search for something we don't have, we save only the word, without knowing who typed it."))
         + (s.meta_pixel_id ? part(L('الإعلانات', 'Ads'), L('نستخدم Meta Pixel حتى نعرف إعلاناتنا بإنستغرام وفيسبوك تفيد لو لا. يوصله كود المنتج والسعر، وما ننطيه اسمك ولا رقمك ولا عنوانك.', 'We use the Meta Pixel to learn whether our Instagram and Facebook ads work. It gets product codes and prices, never your name, number or address.')) : '')

@@ -108,6 +108,7 @@ addTexts({
   a_s_show_sold_out: ['أظهر المنتجات النافدة باللون الرمادي', 'Show sold-out products greyed out'],
   a_no_whatsapp: ['رقم الواتساب فارغ. الزبائن ما يگدرون يطلبون. اكتبه بالإعدادات.', "The WhatsApp number is empty. Customers can't order. Add it in Settings."],
   a_copy_reply: ['انسخ الرد', 'Copy reply'],
+  a_reply_ig: ['انستغرام الزبون (اختياري)', "Customer's Instagram (optional)"],
   a_reply_copied: ['انتسخ الرد. الصقه بالتعليق أو الرسالة.', 'Reply copied. Paste it in the comment or message.'],
   a_none: ['ماكو منتجات بهذا البحث', 'No products match'],
 
@@ -411,6 +412,7 @@ addTexts({
   a_of_e_days: ['آخر يوم صار قبل أول يوم', 'The last day is before the first day'],
   a_of_e_past: ['هذا اليوم راح. اختار يوم جاي أو خليه فارغ.', 'This day has passed. Choose a coming day, or leave it empty.'],
   a_of_e_title: ['اكتب العنوان، أو طفّي «عنوان من عندي»', 'Write the title, or switch off "A title of my own"'],
+  a_check_customer: ['تأكد من معلومات الزبون قبل ما تجهّز الطلب', "Check the customer's details before packing"],
   a_check_off: ['انتبه: الخصم بهالطلب {a}، والعرض هسه يعطي {b}.', 'Careful: this order has {a} off, and the offer now gives {b}.'],
   a_check_price: ['انتبه: {name} بهالطلب {a}، وسعره بالموقع هسه {b}.', 'Careful: {name} is {a} in this order, and {b} on the site now.'],
 
@@ -440,7 +442,7 @@ addTexts({
   a_s_gift_on: ['أظهر خيار «هذا الطلب هدية»', 'Show the "this order is a gift" option'],
   a_s_gift_wrap_price: ['سعر التغليف', 'Price of wrapping'],
   a_h_gift_wrap: ['فارغ = ما نعرض تغليف', 'Empty = no wrapping offered'],
-  a_s_social_on: ['اسأل الزبون بالسلة عن حسابه بالانستغرام أو الفيسبوك', 'Ask customers in the cart for their Instagram or Facebook'],
+  a_s_social_on: ['اطلب حساب الانستغرام من كل زبون بالسلة. بدونه ما يگدر يكمّل الطلب', 'Ask every customer in the cart for their Instagram. Without it they can\'t finish the order'],
   a_s_track_on: ['الزبون يشوف برابط الطلب وين صار طلبه. شغّلها بس إذا الفريق يحدّث خطوات كل طلب', 'Customers see on the order link where their order is. Switch it on only if the team keeps every step up to date'],
   a_s_price_bands: ['حدود الأسعار بالفلاتر والأسئلة', 'Price limits in filters and the quiz'],
   a_s_story: ['القصة', 'The story'],

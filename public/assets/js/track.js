@@ -1,9 +1,16 @@
-// Where a visitor came from (kept on their phone for 7 days, saved with an order) and the Meta Pixel for our ads.
-import { local } from './data.js';
+// Where a visitor came from (kept on their phone for 7 days, saved with an order), the account in a link of ours, and the Meta Pixel for our ads.
+import { local, instagramName } from './data.js';
 
 const KEY = 'qs_source', DAYS = 7;
 const link = new URLSearchParams(location.search), cut = v => String(v || '').slice(0, 60);
 const known = () => { const s = local.get(KEY); return s && Date.now() - s.at < DAYS * 86400_000 ? s : null; };
+
+/** "?ig=sara.art": the customer's own Instagram, in a link the team sent them. '' without one. */
+export const linkAccount = instagramName(link.get('ig'));
+if (link.has('ig')) { // out of the address at once: neither the Pixel nor a link that someone shares may carry it
+  link.delete('ig');
+  history.replaceState(history.state, '', location.pathname + (String(link) && `?${link}`) + location.hash);
+}
 
 function cameFrom() {
   let host = '';

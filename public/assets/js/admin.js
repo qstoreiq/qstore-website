@@ -2,7 +2,7 @@
 import { APPS_SCRIPT_URL, SITE_URL } from './config.js';
 import { t, pick, getLang, setLang, formatPrice, GOVERNORATES } from './i18n.js';
 import './admin-text.js';
-import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc, local, available, cleanSocial, socialUrl } from './data.js';
+import { img, imgAttrs, drawing, items, searchProducts, newestFirst, westernDigits, esc, local, available, cleanSocial, instagramName, socialUrl } from './data.js';
 import { icon, toast, copyText, pill, emptyState, skeletonCards, openDrawer, closeDrawer, stepList, track, when, orderUrl, frame, tileStyle, sizeText, stepper, MAX_QTY, LOGO } from './ui.js';
 import { byPlace, list, deliveryDays, quote, lineOf } from './pricing.js';
 import { govName, daysText, dateWords, dayWords, baghdadDay, sumRows, savedLines, savedSums, STEPS, rank, orderPath, orderNumber, newToken, orderParts } from './content.js';
@@ -228,7 +228,18 @@ function productReply(p) {
   return `هلا بيك. السعر ${low < Math.max(...prices) ? 'من ' : ''}${arPrice(low)}، والتوصيل ${fee || 'نأكده وياك حسب المحافظة'}. الصور والتفاصيل والطلب من هنا: ${SITE_URL}/p/${encodeURIComponent(p.code)}?utm_source=reply`;
 }
 const categoryReply = c => `هلا بيك. كل الأشكال والأسعار هنا: ${SITE_URL}/c/${encodeURIComponent(c.slug)}?utm_source=reply`;
-const copyReply = text => copyText(text, t('a_reply_copied'));
+/** The customer's Instagram for the next copied link: it fills the box in their cart. No data-f, so a form isn't "changed" by it. */
+const replyBox = () => `<label class="field reply-ig"><span>${t('a_reply_ig')}</span><span class="unit-box at-box" dir="ltr"><span aria-hidden="true">@</span><input data-ig inputmode="email" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="300"></span><span class="field-error" role="alert" hidden></span></label>`;
+/** Copies the reply, then empties the box: the next customer must never get this one's name. */
+function copyReply(el, text) {
+  const box = el.querySelector('[data-ig]'), error = el.querySelector('.reply-ig .field-error'), name = instagramName(box.value), wrong = !name && !!box.value.trim();
+  if (wrong) box.setAttribute('aria-invalid', 'true'); else box.removeAttribute('aria-invalid');
+  error.hidden = !wrong;
+  error.textContent = wrong ? t('err_social') : '';
+  if (wrong) { box.focus(); return; }
+  box.value = '';
+  copyText(text + (name && `&ig=${name}`), t('a_reply_copied'));
+}
 
 /** A box for one photo. draft[name] = the saved photo, fresh[name] = a new one waiting for upload. */
 function photoSlot(name, label, { draft, fresh }) {
@@ -474,6 +485,7 @@ function productsView(el) {
 
   function drawPicking() {
     el.querySelector('.pick-tools').innerHTML = `<p class="count num">${found().length}</p>${picking ? `<button type="button" class="link-btn" data-pick-all>${t('a_pick_all')}</button>` : ''}<button type="button" class="link-btn" data-pick>${t(picking ? 'a_pick_stop' : 'a_pick')}</button>`;
+    el.querySelector('.reply-ig').hidden = picking; // no reply buttons then
     el.querySelector('.pick-bar').innerHTML = picking ? `<div class="save-bar">${pill(t('a_pick_change', { n: chosen.size }), { cls: 'pill-wide', attrs: `data-change${chosen.size ? '' : ' disabled'}` })}</div>` : '';
   }
   function drawList() {
@@ -486,7 +498,7 @@ function productsView(el) {
   function draw() {
     el.innerHTML = `<div class="saved-note" hidden></div><label class="field"><span class="sr-only">${t('search')}</span><input type="search" autocomplete="off" placeholder="${t('search_ph')}" value="${esc(filter.query)}"></label>
       <div class="chips">${[['', t('all')], ...categoryOptions()].map(([slug, name]) => `<button type="button" class="chip" data-category="${esc(slug)}" aria-pressed="${slug === filter.category}">${esc(name)}</button>`).join('')}</div>
-      <div class="pick-tools"></div><div class="tiles"></div><div class="pick-bar"></div>`;
+      ${replyBox()}<div class="pick-tools"></div><div class="tiles"></div><div class="pick-bar"></div>`;
     drawList();
   }
 
@@ -530,7 +542,7 @@ function productsView(el) {
       el.querySelectorAll('.chips .chip').forEach(c => c.setAttribute('aria-pressed', c === chip));
       drawList();
     } else if (flag) flip(flag);
-    else if (e.target.closest('[data-reply]')) copyReply(productReply(db.products.find(p => p.code === e.target.closest('.tile').dataset.code)));
+    else if (e.target.closest('[data-reply]')) copyReply(el, productReply(db.products.find(p => p.code === e.target.closest('.tile').dataset.code)));
     else if (open && picking) { if (!chosen.delete(code)) chosen.add(code); open.setAttribute('aria-pressed', chosen.has(code)); drawPicking(); }
     else if (open) openEditor(code);
     else if (e.target.closest('[data-pick-all]')) { found().forEach(p => chosen.add(p.code)); drawList(); }
@@ -743,6 +755,8 @@ function moneyMarks(o) {
   const cheap = o.lines.map(l => { const p = product(l), now = p?.options.length ? p.options.find(x => x.label === l.s)?.price : p?.price_iqd; return now > l.u && t('a_check_price', { name: esc(pick(p, 'name')), a: formatPrice(l.u), b: formatPrice(now) }); });
   return [o.discount > given && t('a_check_off', { a: formatPrice(o.discount), b: formatPrice(given) }), ...cheap].filter(Boolean);
 }
+/** A new order that may never arrive: its number repeats one digit seven times, or it has no account although the cart asks for one. In a chat order the account is optional. */
+const unsureOf = o => o.status === 'new' && !o.deleted_at && (/(\d)\1{6}/.test(digits(o.phone)) || (!o.social && db.settings.social_on === true && !/^chat-/.test(o.source || '')));
 const orderMarks = o => (o.deleted_at ? [goneSince(o)] : [o.returned_before > 0 && t('a_warn_ret', { r: o.returned_before }), isStuck(o) && t('a_stuck', { date: dateWords(since(o).slice(0, 10)) })].filter(Boolean));
 
 /** What the team is asked before orders are deleted. It names the ones that are not cancelled, so a real order isn't deleted by mistake. */
@@ -834,7 +848,7 @@ function openOrder(o, onChange) {
   }
 
   function draw() {
-    const page = orderPage(o), marks = [...orderMarks(o), ...moneyMarks(o)], inFoot = foot.contains(document.activeElement);
+    const page = orderPage(o), marks = [...(unsureOf(o) ? [t('a_check_customer')] : []), ...orderMarks(o), ...moneyMarks(o)], inFoot = foot.contains(document.activeElement);
     body.innerHTML = `<p class="order-head"><span class="step-tag is-${esc(o.status)}">${stepName(o.status)}</span><small class="num">${dayTitle(dayOf(o))} · ${timeOf(o)}</small></p>
       ${marks.map(x => `<p class="notice">${x}</p>`).join('')}${o.team_note ? `<p class="notice"><b>${t('a_team_note')}</b><br>${esc(o.team_note)}</p>` : ''}
       ${details()}${message()}<div class="order-tools order-more">${page ? pill(t('a_order_page'), { kind: 'secondary', href: page, attrs: 'target="_blank" rel="noopener"' }) : ''}${db.script >= 2 && !o.deleted_at ? pill(t('a_order_edit'), { kind: 'secondary', attrs: 'data-edit-order' }) : ''}</div>
@@ -1419,7 +1433,7 @@ function categoriesView(el) {
       ${slot('photo_box', 'a_photo_box')}${slot('photo_size', 'a_photo_size')}${slot('photo_close', 'a_photo_close')}
       ${input('video_url', t('a_video'), draft.video_url, 'dir="ltr" inputmode="url" placeholder="https://www.instagram.com/reel/…"')}
       ${input('addons', t('a_addons'), draft.addons, 'dir="ltr" autocapitalize="characters" placeholder="STD-001, SUP-002"')}</details>
-    ${toggle('visible', t('a_visible'), draft.visible)}${open === NEW ? '' : `<button type="button" class="text-link" data-reply>${t('a_copy_reply')}</button>`}${saveBar(t('a_save'))}</div>`;
+    ${toggle('visible', t('a_visible'), draft.visible)}${open === NEW ? '' : `${replyBox()}<button type="button" class="text-link" data-reply>${t('a_copy_reply')}</button>`}${saveBar(t('a_save'))}</div>`;
   }
 
   function draw() {
@@ -1469,7 +1483,7 @@ function categoriesView(el) {
       const { sort, ...rest } = categoryBySlug(slug) || { color: 'lilac', visible: false }; // order is saved separately
       state = { draft: rest, fresh: {} };
       draw();
-    } else if (e.target.closest('[data-reply]')) copyReply(categoryReply(categoryBySlug(slug)));
+    } else if (e.target.closest('[data-reply]')) copyReply(el, categoryReply(categoryBySlug(slug)));
     else if (e.target.closest('[data-save]')) save();
   });
   draw();
